@@ -1,4 +1,3 @@
-@font-face { font-family: Pen; src: url(pen.woff2) format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0590-05FF; }
 
 /* עט כחול ומרקר צהוב, על נייר לבן */
 :root {
@@ -35,7 +34,7 @@ h1, h2, h3, p, ul { margin: 0; padding: 0; }
 /* ---------- בית ---------- */
 #home { overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .hero { flex: none; background: var(--marker); color: var(--on-marker); padding: calc(env(safe-area-inset-top) + 28px) 20px 24px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.logo { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); width: min(66vw, 38vh, 290px); aspect-ratio: 1; direction: ltr; margin-bottom: 10px; font: 700 min(9.5vw, 5.5vh, 42px)/1 Pen, sans-serif; }
+.logo { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); width: min(66vw, 38vh, 290px); aspect-ratio: 1; direction: ltr; margin-bottom: 10px; font: 700 min(9.5vw, 5.5vh, 42px)/1 -apple-system, "Segoe UI", "Noto Sans Hebrew", Arial, sans-serif; }
 .logo i { font-style: normal; display: grid; place-items: center; background: #fff; border: 1.5px solid #14171f; margin: 0 -1.5px -1.5px 0; position: relative; }
 .logo .q { background: #14171f; color: #fff; font: 600 min(3vw, 1.7vh, 13px)/1.15 -apple-system, "Segoe UI", Arial, sans-serif; text-align: center; padding: 3px; direction: rtl; }
 .logo .x { background: #14171f; }
@@ -106,7 +105,7 @@ h1, h2, h3, p, ul { margin: 0; padding: 0; }
 @keyframes done { 0%, 60% { background: #9be8a8; } }
 .clue-mark { background: #ffe75e; box-shadow: inset 0 0 0 2px #1b3fc4; }
 .cell-mark { background: #ffb300; box-shadow: inset 0 0 0 2.5px #1b3fc4; }
-.letter { display: grid; place-items: center; font-family: Pen, "Arial Hebrew", Arial, sans-serif; font-weight: 700; line-height: 1; color: var(--c); }
+.letter { display: grid; place-items: center; font-family: -apple-system, "Segoe UI", "Noto Sans Hebrew", Arial, sans-serif; font-weight: 700; line-height: 1; color: var(--c); }
 .fill { background: rgb(27 63 196 / .3); box-shadow: inset 0 0 0 1px rgb(27 63 196 / .55); }
 .friend { box-shadow: inset 0 0 0 2.5px var(--c); }
 .friend span { position: absolute; bottom: 100%; left: 0; background: var(--c); color: #fff; font: 600 12px/1.4 -apple-system, "Segoe UI", Arial, sans-serif; padding: 0 6px; border-radius: 4px 4px 4px 0; white-space: nowrap; direction: rtl; }
@@ -122,7 +121,7 @@ h1, h2, h3, p, ul { margin: 0; padding: 0; }
 #about { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; min-height: 32px; white-space: nowrap; }
 #about-dir { display: flex; align-items: center; gap: 6px; } #about-dir svg { width: 18px; height: 18px; }
 #slots { display: flex; gap: 3px; margin-top: 4px; }
-#slots button { flex: 1 1 0; max-width: 32px; height: 38px; border-radius: 5px; background: var(--field); font: 700 20px/1 Pen, Arial, sans-serif; }
+#slots button { flex: 1 1 0; max-width: 32px; height: 38px; border-radius: 5px; background: var(--field); font: 700 20px/1 -apple-system, "Segoe UI", "Noto Sans Hebrew", Arial, sans-serif; }
 #slots button[aria-current] { box-shadow: inset 0 0 0 2px var(--pen); }
 #turn { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--marker); color: var(--on-marker); }
 
