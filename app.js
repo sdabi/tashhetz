@@ -406,6 +406,7 @@ function renderStrip() {
   }
   $("turn").replaceChildren(icon(sel.dir === "h" ? "down" : "left"));
   $("turn").ariaLabel = sel.dir === "h" ? "מעבר למאונך" : "מעבר למאוזן";
+  $("slots").style.setProperty("--n", run?.cells.length || 1); // במילה ארוכה האותיות קטנות יותר
   $("slots").replaceChildren(...(run?.cells || [sel.key]).map((k, i) => {
     const b = make("button", { textContent: p.letters[k]?.l || "", ariaLabel: `אות ${i + 1}${p.letters[k] ? ": " + p.letters[k].l : ", ריקה"}`, onclick: () => select({ key: k, dir: sel.dir }) });
     if (k === sel.key) b.setAttribute("aria-current", "true");
