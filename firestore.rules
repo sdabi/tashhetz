@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owner(id) { return get(/databases/$(database)/documents/puzzles/$(id)).data.owner; }
+    function newOwner(id) { return getAfter(/databases/$(database)/documents/puzzles/$(id)).data.owner; }
+
+    function okPuzzle() {
+      let d = request.resource.data;
+      return d.title is string && d.title.size() <= 80
+        && d.rows is int && d.cols is int && d.rows <= 60 && d.cols <= 60
+        && d.cells is string && d.cells.size() == d.rows * d.cols
+        && d.letters is map && d.letters.size() <= 3600
+        && d.links is map && d.links.size() <= 1000
+        && d.players is map && d.players.size() <= 50;
+    }
+
+    // מי שיש לו קישור יכול לפתוח ולמלא. אי אפשר לקבל רשימה של כל התשחצים.
+    match /puzzles/{id} {
+      allow get: if signedIn();
+      allow create: if signedIn() && id.size() >= 20 && request.resource.data.owner == request.auth.uid && okPuzzle();
+      allow update: if signedIn() && okPuzzle()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'cells', 'links', 'letters', 'players']);
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+
+      // תמונת התשחץ
+      match /files/image {
+        allow get: if signedIn();
+        allow create: if signedIn() && newOwner(id) == request.auth.uid && request.resource.data.keys().hasOnly(['data', 'type']);
+        allow delete: if signedIn() && owner(id) == request.auth.uid;
+      }
+
+      // איפה כל אחד עומד עכשיו
+      match /cursors/{uid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn() && uid == request.auth.uid && request.resource.data.size() <= 6;
+        allow delete: if signedIn() && uid == request.auth.uid;
+      }
+    }
+  }
+}

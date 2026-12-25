@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "devDependencies": {
+    "firebase": "10.12.2",
+    "firebase-tools": "^14.0.0",
+    "playwright": "*"
+  }
+}

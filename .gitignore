@@ -1,0 +1,8 @@
+node_modules
+package-lock.json
+tests/syn/
+tests/shots/
+*.log
+.env*
+.firebase/
+.DS_Store

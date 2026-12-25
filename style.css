@@ -1,0 +1,150 @@
+@font-face { font-family: Pen; src: url(pen.woff2) format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0590-05FF; }
+
+/* עט כחול ומרקר צהוב, על נייר לבן */
+:root {
+  color-scheme: light dark;
+  --marker: light-dark(#ffdf3d, #f0cd2b); --on-marker: #14171f;
+  --pen: light-dark(#1b3fc4, #8ea6ff); --on-pen: light-dark(#fff, #0e1330);
+  --bg: light-dark(#fff, #15171d); --ink: light-dark(#14171f, #f2f3f6); --soft: light-dark(#5b6170, #a5abba);
+  --line: light-dark(#dfe2e9, #30343f); --field: light-dark(#eef0f5, #22252e); --key: light-dark(#fff, #3a3f4c);
+  --desk: light-dark(#d5d9e2, #0c0d11); --bad: light-dark(#b8202c, #ff8d92);
+  --p0: #1b3fc4; --p1: #c81e35; --p2: #08764a; --p3: #7b2cbf; --p4: #b04a00; --p5: #006f83;
+}
+* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--ink); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Hebrew", Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+button, input, label { font: inherit; color: inherit; touch-action: manipulation; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+:focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.sr:focus-visible { outline: 0; }
+.hero:has(.sr:focus-visible) .btn { outline: 3px solid var(--on-marker); outline-offset: 3px; }
+
+.screen { position: fixed; inset: 0; display: flex; flex-direction: column; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 8px 20px; border-radius: 12px; background: var(--pen); color: var(--on-pen); font-weight: 700; font-size: 17px; cursor: pointer; }
+.btn:active { transform: translateY(1px); }
+.btn.quiet { background: var(--field); color: var(--ink); font-weight: 600; }
+.btn.danger { background: var(--bad); color: light-dark(#fff, #2a0508); }
+.btn.quiet.danger { background: var(--field); color: var(--bad); }
+.icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; flex: none; }
+.icon:active { background: var(--field); }
+.link { color: var(--pen); font-weight: 600; font-size: 14px; min-height: 32px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- בית ---------- */
+#home { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.hero { flex: none; background: var(--marker); color: var(--on-marker); padding: calc(env(safe-area-inset-top) + 28px) 20px 24px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.logo { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); width: min(66vw, 38vh, 290px); aspect-ratio: 1; direction: ltr; margin-bottom: 10px; font: 700 min(9.5vw, 5.5vh, 42px)/1 Pen, sans-serif; }
+.logo i { font-style: normal; display: grid; place-items: center; background: #fff; border: 1.5px solid #14171f; margin: 0 -1.5px -1.5px 0; position: relative; }
+.logo .q { background: #14171f; color: #fff; font: 600 min(3vw, 1.7vh, 13px)/1.15 -apple-system, "Segoe UI", Arial, sans-serif; text-align: center; padding: 3px; direction: rtl; }
+.logo .x { background: #14171f; }
+.logo .q::after { content: ""; position: absolute; z-index: 1; border: 6px solid transparent; }
+.logo .down::after { top: 100%; left: calc(50% - 6px); border-top-color: #14171f; }
+.logo .left::after { right: 100%; top: calc(50% - 6px); border-right-color: #14171f; }
+.hero .btn { width: min(100%, 340px); min-height: 58px; font-size: 20px; background: #1b3fc4; color: #fff; }
+.hero p { font-size: 15px; max-width: 30ch; text-align: center; text-wrap: balance; }
+#home main { padding: 22px 16px calc(env(safe-area-inset-bottom) + 32px); width: 100%; max-width: 640px; margin: 0 auto; }
+#home h2 { font-size: 20px; margin-bottom: 8px; }
+#list { list-style: none; }
+#list li { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+#list a { flex: 1; display: flex; align-items: center; gap: 14px; padding: 12px 0; color: inherit; text-decoration: none; }
+#list img { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; background: var(--field); border: 1px solid var(--line); }
+#list strong { display: block; font-size: 17px; overflow-wrap: anywhere; }
+#list small { color: var(--soft); font-size: 14px; }
+#list progress { display: block; appearance: none; width: 100%; max-width: 220px; height: 6px; margin-top: 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--field); }
+#list progress::-webkit-progress-bar { background: var(--field); }
+#list progress::-webkit-progress-value { background: var(--pen); }
+#list progress::-moz-progress-bar { background: var(--pen); }
+#list .icon { color: var(--soft); }
+#list .txt { flex: 1; }
+.empty { color: var(--soft); padding: 6px 0; }
+
+#home.first .hero { flex: 1; justify-content: center; } #home.first main { display: none; }
+
+/* ---------- סרגלים ---------- */
+.bar { flex: none; display: flex; align-items: center; gap: 2px; padding: calc(env(safe-area-inset-top) + 4px) 6px 4px; border-bottom: 1px solid var(--line); }
+.bar h2 { font-size: 17px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar > h2 { flex: 1; }
+.who { flex: 1; } .who small { display: block; font-size: 13px; line-height: 1.2; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#people { display: flex; flex: none; padding-inline: 4px; }
+#people b { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; color: #fff; background: var(--c); border: 2px solid var(--bg); margin-inline-start: -7px; }
+#people b.off { background: var(--field); color: var(--soft); }
+.tip { flex: none; padding: 10px 16px; font-size: 15px; text-align: center; text-wrap: balance; }
+.foot { flex: none; padding: 12px 16px calc(env(safe-area-inset-bottom) + 12px); display: grid; gap: 10px; width: 100%; max-width: 560px; margin: 0 auto; }
+
+/* ---------- פינות ---------- */
+.stage { flex: 1; min-height: 0; position: relative; background: var(--desk); touch-action: none; overflow: hidden; }
+#photo-box { position: absolute; direction: ltr; }
+#photo { display: block; width: 100%; height: 100%; }
+#frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#frame polygon { fill: rgb(27 63 196 / .14); stroke: #1b3fc4; stroke-width: 2.5; }
+.corner { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; touch-action: none; }
+.corner::after { content: ""; position: absolute; inset: 15px; border-radius: 50%; background: #ffdf3d; border: 3px solid #1b3fc4; }
+#loupe { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 3px solid #1b3fc4; pointer-events: none; background: #fff; }
+
+/* ---------- בדיקה ---------- */
+.counts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.counts .btn { grid-column: 1 / -1; min-height: 44px; font-size: 16px; }
+.count { display: flex; align-items: center; justify-content: space-between; background: var(--field); border-radius: 12px; padding-inline-start: 12px; }
+.count span { flex: 1; font-size: 15px; } .count b { min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; }
+.count button { width: 42px; height: 44px; font-size: 24px; color: var(--pen); font-weight: 600; }
+
+/* ---------- הלוח ---------- */
+.view-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
+.view { flex: 1; min-height: 0; }
+.scroller { overflow: auto; display: flex; direction: ltr; background: var(--desk); touch-action: pan-x pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.scroller::-webkit-scrollbar { display: none; }
+.board { position: relative; flex: none; margin: auto; user-select: none; -webkit-user-select: none; isolation: isolate; color-scheme: light; }
+.board img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; -webkit-touch-callout: none; }
+.board div div { position: absolute; }
+.marks, .pens, .friends { position: absolute; inset: 0; pointer-events: none; }
+.marks { mix-blend-mode: multiply; }
+.word { background: #ffe75e; }
+.word.done { animation: done .7s ease-out; }
+@keyframes done { 0%, 60% { background: #9be8a8; } }
+.clue-mark { background: #ffe75e; box-shadow: inset 0 0 0 2px #1b3fc4; }
+.cell-mark { background: #ffb300; box-shadow: inset 0 0 0 2.5px #1b3fc4; }
+.letter { display: grid; place-items: center; font-family: Pen, "Arial Hebrew", Arial, sans-serif; font-weight: 700; line-height: 1; color: var(--c); }
+.fill { background: rgb(27 63 196 / .3); box-shadow: inset 0 0 0 1px rgb(27 63 196 / .55); }
+.friend { box-shadow: inset 0 0 0 2.5px var(--c); }
+.friend span { position: absolute; bottom: 100%; left: 0; background: var(--c); color: #fff; font: 600 12px/1.4 -apple-system, "Segoe UI", Arial, sans-serif; padding: 0 6px; border-radius: 4px 4px 4px 0; white-space: nowrap; direction: rtl; }
+[data-pen="0"] { --c: var(--p0); } [data-pen="1"] { --c: var(--p1); } [data-pen="2"] { --c: var(--p2); }
+[data-pen="3"] { --c: var(--p3); } [data-pen="4"] { --c: var(--p4); } [data-pen="5"] { --c: var(--p5); }
+#zoom { position: absolute; left: 10px; bottom: 10px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--bg); box-shadow: 0 1px 6px rgb(0 0 0 / .35); }
+
+/* ---------- ההגדרה הנוכחית ---------- */
+#strip { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 12px; min-height: 112px; border-top: 1px solid var(--line); }
+#clue { height: 96px; border-radius: 6px; border: 1px solid var(--line); flex: none; max-width: 42vw; object-fit: contain; }
+.now { flex: 1; }
+#hint { color: var(--soft); text-wrap: balance; }
+#about { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; min-height: 32px; white-space: nowrap; }
+#about-dir { display: flex; align-items: center; gap: 6px; } #about-dir svg { width: 18px; height: 18px; }
+#slots { display: flex; gap: 3px; margin-top: 4px; }
+#slots button { flex: 1 1 0; max-width: 32px; height: 38px; border-radius: 5px; background: var(--field); font: 700 20px/1 Pen, Arial, sans-serif; }
+#slots button[aria-current] { box-shadow: inset 0 0 0 2px var(--pen); }
+#turn { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--marker); color: var(--on-marker); }
+
+/* ---------- מקלדת ---------- */
+#keys { flex: none; display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px 5px; padding: 8px 5px calc(env(safe-area-inset-bottom) + 8px); background: var(--field); user-select: none; -webkit-user-select: none; touch-action: none; }
+#keys button { height: clamp(40px, 6.4vh, 52px); border-radius: 7px; background: var(--key); font-size: 23px; box-shadow: 0 1px 0 rgb(0 0 0 / .28); display: grid; place-items: center; touch-action: none; }
+#keys button.hit { background: var(--marker); color: var(--on-marker); }
+#keys .erase { grid-column: span 2; }
+@media (min-width: 700px) { #strip, #keys { padding-inline: max(12px, calc(50vw - 300px)); } }
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) { #keys { display: none; } }
+@media (max-height: 480px) { #strip { min-height: 72px; } #clue { height: 60px; } #keys button { height: 34px; } }
+
+/* ---------- חלונות ---------- */
+dialog { border: 0; border-radius: 18px; padding: 22px; width: min(92vw, 380px); background: var(--bg); color: var(--ink); }
+dialog[open], dialog form { display: grid; gap: 10px; }
+dialog::backdrop { background: rgb(8 10 18 / .55); }
+dialog h3 { font-size: 20px; } dialog p { color: var(--soft); margin-bottom: 4px; }
+dialog input { width: 100%; height: 50px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); padding: 0 14px; font-size: 18px; }
+#busy { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--marker); color: var(--on-marker); font-size: 20px; font-weight: 700; text-align: center; padding: 24px; }
+.wait { height: 6px; border-radius: 3px; background: rgb(20 23 31 / .16); overflow: hidden; margin-top: 16px; }
+.wait::after { content: ""; display: block; height: 100%; width: 35%; background: currentColor; border-radius: 3px; animation: slide 1.1s ease-in-out infinite alternate; }
+#share-box .wait { margin: 6px 0; background: var(--field); color: var(--pen); }
+@keyframes slide { from { transform: translateX(0); } to { transform: translateX(-186%); } }
+#toast { position: fixed; z-index: 9; left: 50%; top: calc(env(safe-area-inset-top) + 62px); transform: translate(-50%, -14px); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 12px; font-size: 15px; font-weight: 600; opacity: 0; pointer-events: none; transition: .2s; width: max-content; max-width: 88vw; text-align: center; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .word.done { animation: none; } }
