@@ -353,7 +353,7 @@ function extend(maps, gray, nodes, rows, cols) {
     const next = a.map(l => { const [o, p, q] = l.slice(n - 3), k = clamp(dist(p, q) / dist(o, p), .92, 1.08); return { x: q.x + (q.x - p.x) * k, y: q.y + (q.y - p.y) * k }; });
     const half = dist(a[0][n - 1], a[1][n - 1]) / 2;
     const inside = a.map(l => along(l[n - 2], l[n - 1], 0)).sort((x, y) => x - y)[a.length >> 1];
-    const hits = a.filter((l, i) => { const s = i < a.length - 1 ? 1 : -1; return along(l[n - 1], next[i], 0) - along(l[n - 1], next[i], half * s) > inside * .4; }).length;
+    const hits = a.filter((l, i) => { const s = i < a.length - 1 ? 1 : -1; return along(l[n - 1], next[i], 0) - along(l[n - 1], next[i], half * s) > inside * .2; }).length;
     if (hits < a.length * .6) break;
     g = back[side](a.map((l, i) => [...l, next[i]]));
   }
@@ -477,27 +477,54 @@ function brighten(d, W, H, cw, ch) {
   }
 }
 
+// מקסימום (או מינימום) בחלון נע באורך 2r+1, לאורך שורות (step=1) או עמודות (step=W)
+function slide(src, W, H, r, vertical, sign) {
+  const n = vertical ? H : W, lines = vertical ? W : H, step = vertical ? W : 1, jump = vertical ? 1 : W, k = 2 * r + 1;
+  const m = n + 2 * r, a = new Float32Array(m), f = new Float32Array(m), g = new Float32Array(m), out = new Float32Array(src.length);
+  for (let l = 0; l < lines; l++) {
+    const o = l * jump;
+    for (let i = 0; i < m; i++) a[i] = sign * src[o + clamp(i - r, 0, n - 1) * step];
+    for (let i = 0; i < m; i++) f[i] = i % k && a[i] < f[i - 1] ? f[i - 1] : a[i];
+    for (let i = m - 1; i >= 0; i--) g[i] = (i + 1) % k && i < m - 1 && a[i] < g[i + 1] ? g[i + 1] : a[i];
+    for (let i = 0; i < n; i++) out[o + i * step] = sign * Math.max(g[i], f[i + k - 1]);
+  }
+  return out;
+}
+
+// כמה דיו יש בכל נקודה. נספרים רק סימנים קטנים, כלומר אותיות וחצים. קווי הלוח, צל של קפל בספר,
+// קצה הדף ומעבר בין צבעי רקע ארוכים יותר לפחות בכיוון אחד, ולכן לא נחשבים.
+function inkMap(d, W, H, cw, ch) {
+  const raw = new Float32Array(W * H);
+  for (let i = 0; i < raw.length; i++) raw[i] = d[i * 4] * .299 + d[i * 4 + 1] * .587 + d[i * 4 + 2] * .114;
+  const g = boxMean(raw, W, H, 1), r = Math.round(Math.min(cw, ch) * .19);
+  const h = slide(slide(g, W, H, r, false, 1), W, H, r, false, -1), v = slide(slide(g, W, H, r, true, 1), W, H, r, true, -1);
+  const ink = new Float32Array(W * H);
+  for (let i = 0; i < ink.length; i++) ink[i] = Math.max(0, Math.min(h[i], v[i]) - g[i]);
+  return { ink, g };
+}
+
+const inkLimit = part => Math.max(24, Float32Array.from(part).sort()[(part.length * .995) | 0] * .38);
+
 // מדדים לכל משבצת: כמה טקסט יש בה, והאם היא מלאה בצבע כהה.
 export function features(d, W, H, rows, cols) {
-  const cw = W / cols, ch = H / rows, out = [];
+  const cw = W / cols, ch = H / rows, out = [], { ink: map, g } = inkMap(d, W, H, cw, ch);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x0 = Math.round((c + .13) * cw), x1 = Math.round((c + .87) * cw), y0 = Math.round((r + .13) * ch), y1 = Math.round((r + .87) * ch);
-    const w = x1 - x0, h = y1 - y0, g = new Float32Array(w * h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = ((y + y0) * W + x + x0) * 4; g[y * w + x] = d[p] * .299 + d[p + 1] * .587 + d[p + 2] * .114; }
-    const sorted = Float32Array.from(g).sort(), paper = sorted[(sorted.length * .7) | 0], deep = sorted[(sorted.length * .03) | 0];
-    const th = paper - Math.max(26, (paper - deep) * .42);
+    const w = x1 - x0, h = y1 - y0, part = new Float32Array(w * h), light = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = (y + y0) * W + x + x0; part[y * w + x] = map[p]; light[y * w + x] = g[p]; }
+    const th = inkLimit(part), paper = light.sort()[(light.length * .7) | 0];
     const B = 6, blocks = new Float32Array(B * B); let ink = 0, trans = 0, mid = 0;
     for (let y = 0; y < h; y++) {
       let prev = 0;
       for (let x = 0; x < w; x++) {
-        const on = g[y * w + x] < th ? 1 : 0;
-        if (on) { ink++; if (x > w * .32 && x < w * .68 && y > h * .26 && y < h * .74) mid++; blocks[((y * B / h) | 0) * B + ((x * B / w) | 0)]++; }
+        const on = part[y * w + x] > th ? 1 : 0;
+        if (on) { ink++; if (x > w * .3 && x < w * .62 && y > h * .36 && y < h * .74) mid++; blocks[((y * B / h) | 0) * B + ((x * B / w) | 0)]++; }
         if (on !== prev) trans++;
         prev = on;
       }
     }
     const per = w * h / (B * B);
-    out.push({ mid: mid / (w * h * .36 * .48), ink: ink / (w * h), trans: trans / h, spread: blocks.reduce((n, b) => n + (b > per * .06 ? 1 : 0), 0) / (B * B), paper });
+    out.push({ mid: mid / (w * h * .32 * .38), ink: ink / (w * h), trans: trans / h, spread: blocks.reduce((n, b) => n + (b > per * .06 ? 1 : 0), 0) / (B * B), paper });
   }
   return out;
 }
@@ -514,15 +541,14 @@ export function classify(d, W, H, rows, cols) {
 // קורא את החצים שמצוירים במשבצת הראשונה של כל מילה, כולל חצים שבורים.
 // מחזיר { "h_שורה_עמודה": "שורה_עמודה של ההגדרה" }, באותו מבנה של links ב-words.js.
 export function arrows(d, W, H, rows, cols, cells) {
-  const cw = W / cols, ch = H / rows, links = {};
+  const cw = W / cols, ch = H / rows, links = {}, { ink } = inkMap(d, W, H, cw, ch);
   const clue = (r, c) => r >= 0 && c >= 0 && r < rows && c < cols && cells[r * cols + c] === "#";
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     if (cells[r * cols + c] !== ".") continue;
     const x0 = Math.round((c + .045) * cw), y0 = Math.round((r + .045) * ch), w = Math.round(cw * .91), h = Math.round(ch * .91);
-    const g = new Float32Array(w * h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = ((y + y0) * W + x + x0) * 4; g[y * w + x] = d[p] * .299 + d[p + 1] * .587 + d[p + 2] * .114; }
-    const s = Float32Array.from(g).sort(), paper = s[(s.length * .7) | 0], deep = s[(s.length * .004) | 0], th = paper - Math.max(34, (paper - deep) * .4);
-    const mask = Uint8Array.from(g, v => v < th ? 1 : 0), { label, comps } = components(mask, w, h);
+    const part = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) part[y * w + x] = ink[(y + y0) * W + x + x0];
+    const th = inkLimit(part), { label, comps } = components(Uint8Array.from(part, v => v > th ? 1 : 0), w, h);
     for (const k of comps) {
       const bw = (k.x1 - k.x0 + 1) / w, bh = (k.y1 - k.y0 + 1) / h;
       if (Math.max(bw, bh) < .13 || Math.max(bw, bh) > .6 || k.n < w * h * .003) continue;

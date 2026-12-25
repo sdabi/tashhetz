@@ -16,7 +16,11 @@ function toast(text, ms = 3200) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("on"), ms);
 }
 function busy(text) { $("busy").hidden = !text; if (text) $("busy-text").textContent = text; }
-function show(id) { for (const s of document.querySelectorAll(".screen")) s.hidden = s.id !== id; }
+function show(id) {
+  for (const s of document.querySelectorAll(".screen")) s.hidden = s.id !== id;
+  const probe = getComputedStyle(id === "home" || !id ? document.querySelector(".hero") : document.body).backgroundColor;
+  document.querySelector("meta[name=theme-color]").content = probe; // הסרגל של הדפדפן בצבע של המסך
+}
 
 // פותח חלון ומחזיר true אם אישרו
 function dialog(id, focus) {
