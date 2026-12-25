@@ -35,21 +35,26 @@ const store = { get(k) { try { return localStorage.getItem(k) || ""; } catch { r
 // מוודא שיש כניסה, ואם צריך פותח את חלון הכניסה. false אם ביטלו.
 async function signedIn() {
   if (store.get("who")) { if (await cloud.user()) return true; store.set("who", ""); }
-  const go = $("login-go"), say = t => { $("login-text").textContent = t; };
-  say("הכניסה היא עם חשבון Google, ורק למי שהוזמן."); go.disabled = true;
-  const done = u => { store.set("who", u.email); $("login-box").close("ok"); };
-  go.onclick = async () => {
-    try {
-      const pick = cloud.signIn(); go.disabled = true;
-      const u = await pick;
-      if (await cloud.allowed()) return done(u);
-      await cloud.signOut(); say(`לכתובת ${u.email} אין הרשאה. אפשר לנסות חשבון אחר.`);
-    } catch (e) { if (!/popup-closed|cancelled-popup/.test(e.code)) { console.error(e); say(cloudError(e)); } }
-    go.disabled = false;
+  const buttons = [$("login-go"), $("login-reset")], say = t => { $("login-text").textContent = t; };
+  const act = async (text, f) => {
+    say(text); for (const b of buttons) b.disabled = true;
+    try { await f(); } catch (e) { console.error(e); say(cloudError(e)); }
+    for (const b of buttons) b.disabled = false;
   };
-  const closed = dialog("login-box");
-  cloud.user().then(u => { if (u) done(u); else go.disabled = false; }, e => say(cloudError(e)));
-  return closed;
+  say("נכנסים פעם אחת, והטלפון זוכר."); $("login-pass").value = "";
+  $("login-form").onsubmit = e => {
+    e.preventDefault();
+    act("נכנס…", async () => {
+      const u = await cloud.signIn($("login-name").value, $("login-pass").value);
+      if (await cloud.allowed()) { store.set("who", u.email); return $("login-box").close("ok"); }
+      await cloud.signOut(); say(`לכתובת ${u.email} אין הרשאה.`);
+    });
+  };
+  $("login-reset").onclick = () => {
+    if (!$("login-name").value.trim()) return say("קודם כותבים שם משתמש, ואז לוחצים שוב.");
+    act("שולח…", async () => say(`אם הכתובת ${await cloud.resetPassword($("login-name").value)} רשומה, נשלח אליה מייל לבחירת סיסמה. כדאי לבדוק גם בספאם.`));
+  };
+  return dialog("login-box");
 }
 
 const newId = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, "-").replace(/\//g, "_");
@@ -333,9 +338,10 @@ async function joinShared(id, my) {
 }
 
 const cloudError = e => e?.code === "signed-out" ? "צריך להיכנס קודם."
-  : e?.code === "auth/popup-blocked" ? "הדפדפן חסם את החלון של Google. אפשר ללחוץ שוב, או לפתוח את האתר ב-Safari."
+  : /invalid-credential|wrong-password|user-not-found|invalid-email|invalid-login/.test(e?.code || "") ? "שם המשתמש או הסיסמה לא נכונים."
+  : e?.code === "auth/too-many-requests" ? "היו יותר מדי ניסיונות. אפשר לנסות שוב עוד כמה דקות."
   : e?.code === "permission-denied" ? "לחשבון הזה אין הרשאה."
-  : /unauthorized-domain|configuration|operation-not-allowed|api-key|invalid-continue/.test(e?.code || "") ? "הכניסה לא מוגדרת נכון ב-Firebase. כדאי לבדוק את שלבי ההתקנה."
+  : /configuration|operation-not-allowed|api-key|invalid-continue/.test(e?.code || "") ? "הכניסה לא מוגדרת נכון ב-Firebase. כדאי לבדוק את שלבי ההתקנה."
   : "אין חיבור כרגע. אפשר לנסות שוב עוד רגע.";
 
 function attach(g) {
@@ -533,7 +539,7 @@ $("share").onclick = async () => {
       if (!g.closed) attach(g);
     } catch (e) { console.error(e); $("share-box").close(""); return toast(cloudError(e), 5000); }
   } else { if (!g.link) attach(g); dialog("share-box"); }
-  wait(false); $("share-text").textContent = "החבר פותח את הקישור, נכנס עם Google וממלא יחד איתך, כל אחד בצבע שלו. זה עובד רק למי שהוזמן.";
+  wait(false); $("share-text").textContent = "החבר פותח את הקישור, נכנס עם שם משתמש וסיסמה וממלא יחד איתך, כל אחד בצבע שלו. זה עובד רק למי שהוזמן.";
 };
 $("share-send").onclick = async () => {
   const text = "פותרים תשחץ ביחד:", url = linkTo(game.p.id);

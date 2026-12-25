@@ -98,11 +98,16 @@
   <div id="keys" dir="ltr"></div>
 </section>
 
-<dialog id="login-box">
-  <h3>כניסה</h3><p id="login-text"></p>
-  <button class="btn" id="login-go">כניסה עם Google</button>
-  <button class="btn quiet" data-close>ביטול</button>
-</dialog>
+<dialog id="login-box"><form id="login-form">
+  <h3>כניסה</h3><p id="login-text" role="status"></p>
+  <label for="login-name">שם משתמש או מייל</label>
+  <input id="login-name" type="text" dir="ltr" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" enterkeyhint="next" required>
+  <label for="login-pass">סיסמה</label>
+  <input id="login-pass" type="password" dir="ltr" autocomplete="current-password" enterkeyhint="go" required>
+  <button class="btn" id="login-go">כניסה</button>
+  <button class="btn quiet" type="button" data-close>ביטול</button>
+  <button class="link" type="button" id="login-reset">שכחתי סיסמה</button>
+</form></dialog>
 
 <dialog id="share-box">
   <h3>פותרים ביחד</h3>

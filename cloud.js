@@ -3,22 +3,22 @@ import { firebaseConfig } from "./config.js";
 
 export const enabled = Boolean(firebaseConfig.apiKey);
 const V = "10.12.2";
-let boot = null, kit = null;
+let boot = null;
 
 const start = () => boot ??= (async () => {
   const [{ initializeApp }, auth, fs] = await Promise.all(
     ["app", "auth", "firestore"].map(m => import(`https://www.gstatic.com/firebasejs/${V}/firebase-${m}.js`)));
   const app = initializeApp(firebaseConfig);
-  const a = auth.initializeAuth(app, { persistence: [auth.indexedDBLocalPersistence, auth.browserLocalPersistence], popupRedirectResolver: auth.browserPopupRedirectResolver });
+  const a = auth.initializeAuth(app, { persistence: [auth.indexedDBLocalPersistence, auth.browserLocalPersistence] });
   // עותק מקומי: אפשר למלא גם בלי קליטה, והאותיות נשלחות כשהרשת חוזרת.
   const db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
   await a.authStateReady();
-  return kit = { fs, auth, a, db };
+  return { fs, auth, a, db };
 })().catch(e => { boot = null; throw e; });
 
 const fault = code => Object.assign(new Error(code), { code });
 const limit = (p, ms = 40000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(fault("timeout")), ms))]);
-const nameOf = u => (u.displayName || u.providerData[0]?.displayName || u.email || "אורח").trim().split(/[\s@]/)[0].slice(0, 20);
+const nameOf = u => (u.displayName || u.providerData[0]?.displayName || u.email || "אורח").trim().split(/[\s@]/)[0].replace(/(.)\d+$/, "$1").slice(0, 20);
 
 // כל פעולה מול השרת דורשת כניסה. מי מורשה להיכנס נקבע ב-firestore.rules.
 async function ready() {
@@ -27,15 +27,22 @@ async function ready() {
   return { fs, db, uid: a.currentUser.uid, name: nameOf(a.currentUser) };
 }
 
-// ---------- כניסה עם Google ----------
+// ---------- כניסה ----------
 
 export const user = async () => (await limit(start())).a.currentUser;
 
-// נקרא ישירות מתוך הלחיצה, ורק אחרי ש-user() הסתיים. אחרת ספארי חוסם את החלון של Google.
-export function signIn() {
-  const { auth, a } = kit, google = new auth.GoogleAuthProvider();
-  google.setCustomParameters({ prompt: "select_account" });
-  return auth.signInWithPopup(a, google).then(r => r.user);
+// שם משתמש הוא המייל. ב-Gmail מספיק החלק שלפני ה-@. את המשתמשים יוצרים במסך Users ב-Firebase.
+const mailOf = name => { const n = name.trim().toLowerCase(); return n.includes("@") ? n : n + "@gmail.com"; };
+
+export async function signIn(name, password) {
+  const { auth, a } = await limit(start());
+  return (await limit(auth.signInWithEmailAndPassword(a, mailOf(name), password))).user;
+}
+
+export async function resetPassword(name) {
+  const { auth, a } = await limit(start()), mail = mailOf(name);
+  await limit(auth.sendPasswordResetEmail(a, mail));
+  return mail;
 }
 
 export async function allowed() {

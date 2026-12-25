@@ -1,10 +1,11 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // לפני שמפרסמים: יוצרים משתמש לכל כתובת, ומכבים הרשמה עצמית (Settings → User actions).
     // רק הכתובות האלה יכולות להיכנס. הריפו ציבורי, אז כאן יש דוגמאות,
     // ואת הכתובות האמיתיות כותבים רק במסך Rules ב-Firebase.
     function allowed() {
-      return request.auth != null && request.auth.token.email_verified == true
+      return request.auth != null
         && request.auth.token.email in ['first@example.com', 'second@example.com'];
     }
     function owner(id) { return get(/databases/$(database)/documents/puzzles/$(id)).data.owner; }
