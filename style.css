@@ -58,7 +58,8 @@ h1, h2, h3, p, ul { margin: 0; padding: 0; }
 #list progress::-moz-progress-bar { background: var(--pen); }
 #list .icon { color: var(--soft); }
 #list .txt { flex: 1; }
-.empty { color: var(--soft); padding: 6px 0; }
+#who { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; color: var(--soft); font-size: 14px; } #who span { overflow-wrap: anywhere; }
+.btn:disabled { opacity: .5; }
 
 #home.first .hero { flex: 1; justify-content: center; } #home.first main { display: none; }
 

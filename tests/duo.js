@@ -2,11 +2,13 @@ const { chromium, devices } = require('playwright'), fs = require('fs');
 const U = 'http://localhost:5055/', wait = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   const b = await chromium.launch(), errs = [];
-  const phone = async (name, opt = {}) => {
+  const phone = async (name, mail, opt = {}) => {
     const c = await b.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined, locale: 'he-IL', ...opt }), p = await c.newPage();
     await c.route('https://www.gstatic.com/firebasejs/10.12.2/*', r => r.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync('node_modules/firebase/' + r.request().url().split('/').pop()) }));
     await c.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const firebaseConfig={apiKey:"x",projectId:"demo-tashchetz",appId:"1:1:web:1"}' }));
-    await c.route('**/cloud.js', r => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync('../cloud.js', 'utf8').replace('  await a.authStateReady();', '  auth.connectAuthEmulator(a,"http://127.0.0.1:9099",{disableWarnings:true}); fs.connectFirestoreEmulator(db,"127.0.0.1",8080);\n  await a.authStateReady();') }));
+    await c.route('**/cloud.js', r => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync('../cloud.js', 'utf8')
+      .replace('auth.signInWithPopup(a, google)', `auth.signInWithCredential(a, auth.GoogleAuthProvider.credential(JSON.stringify({ sub: '${mail}', email: window.testMail || '${mail}', email_verified: true, name: '${name} כהן' })))`)
+      .replace('  await a.authStateReady();', '  auth.connectAuthEmulator(a,"http://127.0.0.1:9099",{disableWarnings:true}); fs.connectFirestoreEmulator(db,"127.0.0.1",8080);\n  await a.authStateReady();') }));
     p.on('pageerror', e => errs.push(name + ' ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push(name + ' ' + m.text())); p.ctx = c; return p;
   };
   const tapCell = async (p, r, c) => { const x = await p.locator('#play-board .board').boundingBox(); await p.touchscreen.tap(x.x + (c + .5) * x.width / 13, x.y + (r + .5) * x.height / 13); await wait(450); };
@@ -14,12 +16,15 @@ const U = 'http://localhost:5055/', wait = ms => new Promise(r => setTimeout(r, 
   const letters = p => p.$$eval('.letter', e => e.map(x => x.textContent + ':' + x.dataset.pen).sort().join(' '));
   const until = async (label, f) => { const t = Date.now(); while (Date.now() - t < 12000) { if (await f()) return console.log('ok  ', label, Date.now() - t + 'ms'); await wait(80); } console.log('FAIL', label); process.exitCode = 1; };
 
-  const A = await phone('A'); await A.goto(U); await A.waitForSelector('#home:not([hidden])'); await wait(300); await A.screenshot({ path: 'shots/a-first.png' });
+  const A = await phone('דנה', 'first@example.com'); await A.goto(U); await A.waitForSelector('#home:not([hidden])'); await wait(300); await A.screenshot({ path: 'shots/a-first.png' });
   await A.setInputFiles('#file', 'syn/a1.jpg'); await A.waitForSelector('#review:not([hidden])', { timeout: 30000 }); await wait(400); await A.tap('#review-ok');
   await A.waitForSelector('#play:not([hidden])'); await wait(300); await tapCell(A, 1, 11); await key(A, 'א'); await key(A, 'ב');
-  await A.tap('#share'); await A.fill('#name', 'דנה'); await A.tap('#name-box .btn[value=ok]'); await A.waitForSelector('#share-send:not([hidden])', { timeout: 20000 }); await wait(200); await A.screenshot({ path: 'shots/a-share.png' });
+  await A.tap('#share'); await A.tap('#login-go:not([disabled])'); await A.waitForSelector('#share-send:not([hidden])', { timeout: 20000 }); await wait(200); await A.screenshot({ path: 'shots/a-share.png' });
   const link = A.url(); await A.tap('#share-box [data-close]');
-  const B = await phone('B', { colorScheme: 'dark' }); await B.goto(link); await B.fill('#name', 'יואב'); await B.tap('#name-box .btn[value=ok]'); await B.waitForSelector('#play:not([hidden])', { timeout: 20000 });
+  const X = await phone('זר', 'stranger@example.com'); await X.goto(link); await X.tap('#login-go:not([disabled])');
+  await until('stranger is refused', async () => (await X.textContent('#login-text')).includes('stranger@example.com אין הרשאה')); await X.screenshot({ path: 'shots/x-refused.png' });
+  await X.tap('#login-box [data-close]'); await until('stranger lands at home with nothing', async () => await X.isVisible('#home') && (await X.$$('#list li')).length === 0);
+  const B = await phone('יואב', 'second@example.com', { colorScheme: 'dark' }); await B.goto(link); await B.tap('#login-go:not([disabled])'); await B.waitForSelector('#play:not([hidden])', { timeout: 20000 });
   await until('friend sees existing letters', async () => await letters(B) === 'א:0 ב:0');
   await tapCell(B, 3, 9); await key(B, 'ג'); await key(B, 'ד');
   await until('A gets B letters in B colour', async () => await letters(A) === 'א:0 ב:0 ג:1 ד:1');
@@ -40,6 +45,9 @@ const U = 'http://localhost:5055/', wait = ms => new Promise(r => setTimeout(r, 
   await B.tap('#play [data-act=home]'); await B.waitForSelector('#list li'); console.log('B list:', await B.textContent('#list li'));
   await until('A sees B left', async () => (await A.$$('.friend')).length === 0);
   await B.goto(link); await B.waitForSelector('#play:not([hidden])'); await wait(800);
+  await B.tap('#play [data-act=home]'); await B.tap('#logout'); await until('B signed out', async () => !await B.isVisible('#who')); await B.goto(link); await B.waitForSelector('#play:not([hidden])');
+  await until('signed-out status', async () => (await B.textContent('#status')).includes('צריך להיכנס')); await tapCell(B, 5, 5); await key(B, 'מ');
+  await B.tap('#share'); await B.tap('#login-go:not([disabled])'); await B.tap('#share-box:not([hidden]) [data-close]'); await until('letter typed while signed out is sent after sign-in', async () => (await letters(A)).includes('מ:1'));
   await A.tap('#more'); await A.tap('#m-delete'); await A.tap('#ask-yes'); await A.waitForSelector('#home:not([hidden])');
   await until('B keeps own copy after owner deletes', async () => (await B.textContent('#toast')).includes('נמחק') && (await letters(B)).length > 10);
   console.log('errors', errs); await b.close();

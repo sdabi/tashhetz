@@ -49,6 +49,7 @@
   <main>
     <h2 id="list-title">התשחצים שלי</h2>
     <ul id="list"></ul>
+    <p id="who" hidden><span>מחובר: <bdi id="who-mail"></bdi></span><button class="link" id="logout">יציאה</button></p>
   </main>
 </section>
 
@@ -97,11 +98,11 @@
   <div id="keys" dir="ltr"></div>
 </section>
 
-<dialog id="name-box"><form method="dialog">
-  <h3>איך קוראים לך?</h3><p>השם יופיע אצל מי שפותר איתך.</p>
-  <input id="name" type="text" maxlength="20" autocomplete="given-name" enterkeyhint="done" required>
-  <button class="btn" value="ok">אישור</button><button class="btn quiet" value="" formnovalidate>ביטול</button>
-</form></dialog>
+<dialog id="login-box">
+  <h3>כניסה</h3><p id="login-text"></p>
+  <button class="btn" id="login-go">כניסה עם Google</button>
+  <button class="btn quiet" data-close>ביטול</button>
+</dialog>
 
 <dialog id="share-box">
   <h3>פותרים ביחד</h3>

@@ -31,16 +31,27 @@ function confirmBox(title, text, yes) { $("ask-title").textContent = title; $("a
 for (const d of document.querySelectorAll("dialog")) d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close]")) d.close(""); });
 
 const store = { get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* מצב פרטי */ } } };
-async function myName() {
-  if (store.get("name")) return store.get("name");
-  $("name").value = "";
-  if (!await dialog("name-box", "name")) return null;
-  const n = $("name").value.trim().slice(0, 20);
-  if (n) store.set("name", n);
-  return n || null;
+
+// מוודא שיש כניסה, ואם צריך פותח את חלון הכניסה. false אם ביטלו.
+async function signedIn() {
+  if (store.get("who")) { if (await cloud.user()) return true; store.set("who", ""); }
+  const go = $("login-go"), say = t => { $("login-text").textContent = t; };
+  say("הכניסה היא עם חשבון Google, ורק למי שהוזמן."); go.disabled = true;
+  const done = u => { store.set("who", u.email); $("login-box").close("ok"); };
+  go.onclick = async () => {
+    try {
+      const pick = cloud.signIn(); go.disabled = true;
+      const u = await pick;
+      if (await cloud.allowed()) return done(u);
+      await cloud.signOut(); say(`לכתובת ${u.email} אין הרשאה. אפשר לנסות חשבון אחר.`);
+    } catch (e) { if (!/popup-closed|cancelled-popup/.test(e.code)) { console.error(e); say(cloudError(e)); } }
+    go.disabled = false;
+  };
+  const closed = dialog("login-box");
+  cloud.user().then(u => { if (u) done(u); else go.disabled = false; }, e => say(cloudError(e)));
+  return closed;
 }
 
-const plural = (n, one, many) => n === 1 ? one : `${n} ${many}`;
 const newId = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, "-").replace(/\//g, "_");
 const linkTo = id => `${location.origin}${location.pathname}#p=${id}`;
 
@@ -86,13 +97,16 @@ async function showHome(my) {
         make("small", { textContent: (n === total ? "הושלם" : `${n} מתוך ${total}`) + (others.length ? ` · עם ${others.join(", ")}` : p.shared ? " · משותף" : "") }),
         make("progress", { max: total || 1, value: n }))), del);
   }));
+  $("who").hidden = !store.get("who"); $("who-mail").textContent = store.get("who");
   show("home");
 }
+$("logout").onclick = async () => { try { await cloud.signOut(); store.set("who", ""); showHome(turn); } catch (e) { toast(cloudError(e)); } };
 
 async function removePuzzle(p) {
   const mine = p.shared && p.owner === p.me;
   if (!await confirmBox("למחוק את התשחץ?", mine ? "הוא יימחק גם אצל מי ששיתפת איתו." : p.shared ? "הוא יימחק רק מהטלפון הזה." : "אי אפשר לשחזר אותו אחר כך.", "מחיקה")) return false;
   if (mine) {
+    try { if (!await signedIn()) return false; } catch (e) { toast(cloudError(e)); return false; }
     busy("מוחק…");
     try { await cloud.removeShared(p.id); } catch { busy(""); toast("אין חיבור לרשת. אפשר לנסות שוב מאוחר יותר."); return false; }
     busy("");
@@ -303,9 +317,9 @@ async function openGame(id, my) {
 async function joinShared(id, my) {
   if (!cloud.enabled) { toast("התשחץ הזה לא נמצא בטלפון, והשיתוף עוד לא הופעל."); return null; }
   show("");
-  if (!await myName() || my !== turn) return null;
-  busy("פותח את התשחץ המשותף…");
   try {
+    if (!await signedIn() || my !== turn) return null;
+    busy("פותח את התשחץ המשותף…");
     const got = await cloud.fetchShared(id);
     if (!got) { toast("התשחץ הזה לא נמצא. אולי הוא נמחק.", 5000); return null; }
     const d = got.data, img = new Image(), url = URL.createObjectURL(new Blob([got.buf], { type: "image/jpeg" }));
@@ -318,11 +332,15 @@ async function joinShared(id, my) {
   } catch (e) { console.error(e); toast(cloudError(e), 5000); return null; } finally { busy(""); }
 }
 
-const cloudError = e => /permission|configuration|operation-not-allowed|api-key/.test(e?.code || "") ? "השיתוף לא מוגדר נכון ב-Firebase. כדאי לבדוק את שלבי ההתקנה." : "אין חיבור כרגע. אפשר לנסות שוב עוד רגע.";
+const cloudError = e => e?.code === "signed-out" ? "צריך להיכנס קודם."
+  : e?.code === "auth/popup-blocked" ? "הדפדפן חסם את החלון של Google. אפשר ללחוץ שוב, או לפתוח את האתר ב-Safari."
+  : e?.code === "permission-denied" ? "לחשבון הזה אין הרשאה."
+  : /unauthorized-domain|configuration|operation-not-allowed|api-key|invalid-continue/.test(e?.code || "") ? "הכניסה לא מוגדרת נכון ב-Firebase. כדאי לבדוק את שלבי ההתקנה."
+  : "אין חיבור כרגע. אפשר לנסות שוב עוד רגע.";
 
 function attach(g) {
   const { p } = g;
-  cloud.connect(p.id, store.get("name") || "אורח", {
+  cloud.connect(p.id, {
     state(d) {
       if (g.closed) return;
       const changed = d.cells !== p.cells || JSON.stringify(d.links) !== JSON.stringify(p.links);
@@ -337,14 +355,15 @@ function attach(g) {
     error(e) { console.error(e); if (!g.closed) toast(cloudError(e)); },
   }).then(link => {
     if (g.closed) return link.close();
-    g.link = link; p.me = link.uid;
+    g.link = link; g.out = false; p.me = link.uid;
     if (p.push) { const { cells, links, gone } = p.push; delete p.push; link.update({ cells, links }); for (const k of gone) link.setLetter(k, null); }
     for (const [k, v] of Object.entries(p.pending || {})) link.setLetter(k, v && { l: v.l, u: link.uid });
     delete p.pending; keep();
     if (g.sel) link.setCursor(g.sel.key, g.sel.dir);
   }).catch(e => {
-    console.error(e); if (g.closed) return;
-    renderStatus(); g.retry = setTimeout(() => { if (!g.closed && !g.link) attach(g); }, 15000);
+    if (g.closed) return;
+    if (e.code === "signed-out") { g.out = true; return renderStatus(); } // לחיצה על כפתור השיתוף פותחת כניסה
+    console.error(e); renderStatus(); g.retry = setTimeout(() => { if (!g.closed && !g.link) attach(g); }, 15000);
   });
 }
 
@@ -358,7 +377,7 @@ function render() { game.board.letters(game.p.letters, penOf); $("title").textCo
 
 function renderStatus() {
   const { p, puz } = game, n = Object.keys(p.letters).length, total = puz.fillCount;
-  $("status").textContent = (n >= total ? "כל המשבצות מלאות" : `${n} מתוך ${total}`) + (p.shared && !game.online ? " · לא מחובר, יסתנכרן אחר כך" : "");
+  $("status").textContent = (n >= total ? "כל המשבצות מלאות" : `${n} מתוך ${total}`) + (p.shared && !game.online ? (game.out ? " · צריך להיכנס כדי לסנכרן" : " · לא מחובר, יסתנכרן אחר כך") : "");
 }
 
 function renderPeople() {
@@ -503,19 +522,18 @@ $("share").onclick = async () => {
     $("share-text").textContent = "השיתוף עוד לא הופעל באפליקציה הזאת. מי שהתקין אותה צריך לחבר אותה ל-Firebase, לפי מדריך ההתקנה.";
     return dialog("share-box");
   }
-  const name = await myName();
-  if (!name || g.closed) return;
+  try { if (!await signedIn() || g.closed) return; } catch (e) { console.error(e); return toast(cloudError(e), 5000); }
   if (!p.shared) {
     wait(true); $("share-text").textContent = "מעלה את התמונה…"; dialog("share-box");
     try {
-      const uid = await cloud.share(p, await local.image(p.id), name);
+      const { uid, name } = await cloud.share(p, await local.image(p.id));
       for (const v of Object.values(p.letters)) v.u = uid;
       Object.assign(p, { shared: true, me: uid, owner: uid, players: { [uid]: { n: name, c: 0 } } });
       await local.save(p);
       if (!g.closed) attach(g);
     } catch (e) { console.error(e); $("share-box").close(""); return toast(cloudError(e), 5000); }
-  } else if (!$("share-box").open) dialog("share-box");
-  wait(false); $("share-text").textContent = "מי שיפתח את הקישור יראה את התשחץ ויוכל למלא אותו יחד איתך, כל אחד בצבע שלו.";
+  } else { if (!g.link) attach(g); dialog("share-box"); }
+  wait(false); $("share-text").textContent = "החבר פותח את הקישור, נכנס עם Google וממלא יחד איתך, כל אחד בצבע שלו. זה עובד רק למי שהוזמן.";
 };
 $("share-send").onclick = async () => {
   const text = "פותרים תשחץ ביחד:", url = linkTo(game.p.id);

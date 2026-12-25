@@ -3,47 +3,76 @@ import { firebaseConfig } from "./config.js";
 
 export const enabled = Boolean(firebaseConfig.apiKey);
 const V = "10.12.2";
-let boot = null;
+let boot = null, kit = null;
 
 const start = () => boot ??= (async () => {
   const [{ initializeApp }, auth, fs] = await Promise.all(
     ["app", "auth", "firestore"].map(m => import(`https://www.gstatic.com/firebasejs/${V}/firebase-${m}.js`)));
   const app = initializeApp(firebaseConfig);
-  const a = auth.initializeAuth(app, { persistence: [auth.indexedDBLocalPersistence, auth.browserLocalPersistence] });
+  const a = auth.initializeAuth(app, { persistence: [auth.indexedDBLocalPersistence, auth.browserLocalPersistence], popupRedirectResolver: auth.browserPopupRedirectResolver });
   // עותק מקומי: אפשר למלא גם בלי קליטה, והאותיות נשלחות כשהרשת חוזרת.
   const db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
   await a.authStateReady();
-  if (!a.currentUser) await auth.signInAnonymously(a); // בלי הרשמה ובלי סיסמה
-  return { fs, db, uid: a.currentUser.uid };
+  return kit = { fs, auth, a, db };
 })().catch(e => { boot = null; throw e; });
 
-const limit = (p, ms = 40000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error("timeout"), { code: "timeout" })), ms))]);
+const fault = code => Object.assign(new Error(code), { code });
+const limit = (p, ms = 40000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(fault("timeout")), ms))]);
+const nameOf = u => (u.displayName || u.providerData[0]?.displayName || u.email || "אורח").trim().split(/[\s@]/)[0].slice(0, 20);
 
-export const uid = async () => (await limit(start())).uid;
+// כל פעולה מול השרת דורשת כניסה. מי מורשה להיכנס נקבע ב-firestore.rules.
+async function ready() {
+  const { fs, a, db } = await limit(start());
+  if (!a.currentUser) throw fault("signed-out");
+  return { fs, db, uid: a.currentUser.uid, name: nameOf(a.currentUser) };
+}
 
-// העלאה ראשונה של תשחץ שהיה רק בטלפון. מחזיר את המזהה של מי שהעלה.
-export async function share(p, buf, name) {
-  const { fs, db, uid } = await limit(start()), ref = fs.doc(db, "puzzles", p.id);
+// ---------- כניסה עם Google ----------
+
+export const user = async () => (await limit(start())).a.currentUser;
+
+// נקרא ישירות מתוך הלחיצה, ורק אחרי ש-user() הסתיים. אחרת ספארי חוסם את החלון של Google.
+export function signIn() {
+  const { auth, a } = kit, google = new auth.GoogleAuthProvider();
+  google.setCustomParameters({ prompt: "select_account" });
+  return auth.signInWithPopup(a, google).then(r => r.user);
+}
+
+export async function allowed() {
+  const { fs, db } = await ready();
+  try { await limit(fs.getDocFromServer(fs.doc(db, "access", "check"))); return true; }
+  catch (e) { if (e.code === "permission-denied") return false; throw e; }
+}
+
+export async function signOut() { const { auth, a } = await limit(start()); await auth.signOut(a); }
+
+export const uid = async () => (await ready()).uid;
+
+// ---------- תשחצים משותפים ----------
+
+// העלאה ראשונה של תשחץ שהיה רק בטלפון. מחזיר מי העלה.
+export async function share(p, buf) {
+  const { fs, db, uid, name } = await ready(), ref = fs.doc(db, "puzzles", p.id);
   const old = await limit(fs.getDocFromServer(ref));
-  if (old.exists()) return uid; // ניסיון קודם הצליח בסוף
+  if (old.exists()) return { uid, name }; // ניסיון קודם הצליח בסוף
   const letters = Object.fromEntries(Object.entries(p.letters).map(([k, v]) => [k, { l: v.l, u: uid }]));
   const b = fs.writeBatch(db);
   b.set(ref, { title: p.title, rows: p.rows, cols: p.cols, cells: p.cells, links: p.links, letters, players: { [uid]: { n: name, c: 0 } }, owner: uid });
   b.set(fs.doc(ref, "files", "image"), { data: fs.Bytes.fromUint8Array(new Uint8Array(buf)), type: "image/jpeg" });
   await limit(b.commit(), 90000);
-  return uid;
+  return { uid, name };
 }
 
 // פתיחה ראשונה של תשחץ מקישור. null אם הוא לא קיים (או נמחק).
 export async function fetchShared(id) {
-  const { fs, db } = await limit(start()), ref = fs.doc(db, "puzzles", id);
+  const { fs, db } = await ready(), ref = fs.doc(db, "puzzles", id);
   const [a, b] = await limit(Promise.all([fs.getDoc(ref), fs.getDoc(fs.doc(ref, "files", "image"))]));
   if (!a.exists() || !b.exists()) return null;
   return { data: a.data(), buf: b.data().data.toUint8Array().slice().buffer };
 }
 
 export async function removeShared(id) {
-  const { fs, db } = await limit(start()), ref = fs.doc(db, "puzzles", id), b = fs.writeBatch(db);
+  const { fs, db } = await ready(), ref = fs.doc(db, "puzzles", id), b = fs.writeBatch(db);
   b.delete(fs.doc(ref, "files", "image")); b.delete(ref);
   await limit(b.commit());
 }
@@ -51,8 +80,8 @@ export async function removeShared(id) {
 const FRESH = 100000, BEAT = 45000;
 
 // חיבור חי לתשחץ. on: { state(data), gone(), friends(list), online(bool), error(e) }
-export async function connect(id, name, on) {
-  const { fs, db, uid } = await start(), ref = fs.doc(db, "puzzles", id), mine = fs.doc(ref, "cursors", uid);
+export async function connect(id, on) {
+  const { fs, db, uid, name } = await ready(), ref = fs.doc(db, "puzzles", id), mine = fs.doc(ref, "cursors", uid);
   let queue = new Map(), timer = 0, last = 0, data = null, closed = false, joined = false, seen = new Map();
   const fail = e => { if (!closed) on.error(e); };
 
