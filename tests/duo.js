@@ -48,7 +48,7 @@ const U = 'http://localhost:5055/', wait = ms => new Promise(r => setTimeout(r, 
   await B.tap('#play [data-act=home]'); await B.waitForSelector('#list li'); console.log('B list:', await B.textContent('#list li'));
   await until('A sees B left', async () => (await A.$$('.friend')).length === 0);
   await B.goto(link); await B.waitForSelector('#play:not([hidden])'); await wait(800);
-  await B.tap('#play [data-act=home]'); await B.tap('#logout'); await until('B signed out', async () => !await B.isVisible('#who')); await B.goto(link); await B.waitForSelector('#play:not([hidden])');
+  await B.tap('#play [data-act=home]'); await B.tap('#logout'); await until('B signed out', async () => await B.isVisible('#login')); await B.goto(link); await B.waitForSelector('#play:not([hidden])');
   await until('signed-out status', async () => (await B.textContent('#status')).includes('צריך להיכנס')); await tapCell(B, 5, 5); await key(B, 'מ');
   await B.tap('#share'); await B.login(); await B.tap('#share-box:not([hidden]) [data-close]'); await until('letter typed while signed out is sent after sign-in', async () => (await letters(A)).includes('מ:1'));
   await A.tap('#more'); await A.tap('#m-delete'); await A.tap('#ask-yes'); await A.waitForSelector('#home:not([hidden])');

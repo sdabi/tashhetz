@@ -61,16 +61,22 @@ export const uid = async () => (await ready()).uid;
 export async function share(p, buf) {
   const { fs, db, uid, name } = await ready(), ref = fs.doc(db, "puzzles", p.id);
   const old = await limit(fs.getDocFromServer(ref));
-  if (old.exists()) return { uid, name }; // ניסיון קודם הצליח בסוף
+  if (old.exists()) return { uid, name, existed: true }; // ניסיון קודם הצליח בסוף
   const letters = Object.fromEntries(Object.entries(p.letters).map(([k, v]) => [k, { l: v.l, u: uid }]));
   const b = fs.writeBatch(db);
-  b.set(ref, { title: p.title, rows: p.rows, cols: p.cols, cells: p.cells, links: p.links, letters, players: { [uid]: { n: name, c: 0 } }, owner: uid });
+  b.set(ref, { title: p.title, rows: p.rows, cols: p.cols, cells: p.cells, links: p.links, letters, players: { [uid]: { n: name, c: 0 } }, owner: uid, thumb: p.thumb, at: Date.now() });
   b.set(fs.doc(ref, "files", "image"), { data: fs.Bytes.fromUint8Array(new Uint8Array(buf)), type: "image/jpeg" });
   await limit(b.commit(), 90000);
   return { uid, name };
 }
 
-// פתיחה ראשונה של תשחץ מקישור. null אם הוא לא קיים (או נמחק).
+// כל התשחצים של הקבוצה, בזמן אמת. on(list, uid). מחזיר פונקציה שעוצרת.
+export async function watchAll(on, fail) {
+  const { fs, db, uid } = await ready();
+  return fs.onSnapshot(fs.collection(db, "puzzles"), s => on(s.docs.map(d => ({ id: d.id, ...d.data() })), uid), fail);
+}
+
+// פתיחה ראשונה של תשחץ. null אם הוא לא קיים (או נמחק).
 export async function fetchShared(id) {
   const { fs, db } = await ready(), ref = fs.doc(db, "puzzles", id);
   const [a, b] = await limit(Promise.all([fs.getDoc(ref), fs.getDoc(fs.doc(ref, "files", "image"))]));

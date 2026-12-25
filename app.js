@@ -69,7 +69,7 @@ let turn = 0;
 
 async function route() {
   const my = ++turn;
-  closeGame(); closeReview();
+  closeGame(); closeReview(); stopWatch();
   const m = location.hash.match(/^#(p|fix)=([\w-]+)$/);
   try {
     if (m?.[1] === "p") return await openGame(m[2], my);
@@ -88,37 +88,83 @@ document.addEventListener("click", e => {
 
 // ---------- בית ----------
 
+let stopWatch = () => {};
+const hidden = () => store.get("hidden").split(" ").filter(Boolean); // תשחצים של אחרים שהוסתרו בטלפון הזה
+
 async function showHome(my) {
-  const list = await local.all();
+  const mine = await local.all();
   if (my !== turn) return;
-  $("list-title").hidden = !list.length; $("home").classList.toggle("first", !list.length);
+  stopWatch(); drawList(mine);
+  const who = cloud.enabled && store.get("who");
+  $("who").hidden = !cloud.enabled; $("logout").hidden = !who; $("login").hidden = !!who;
+  $("who-text").textContent = who ? `מחובר: ${who}. כל תשחץ חדש מופיע אצל כל הקבוצה.` : "נכנסים כדי לראות את התשחצים של הקבוצה.";
+  show("home");
+  if (!who) return;
+  let off = null, stopped = false; stopWatch = () => { stopped = true; off?.(); };
+  for (const p of mine) if (p.auto && !p.shared) publish(p.id).catch(console.error); // העלאה שלא הסתיימה קודם
+  cloud.watchAll(async (all, uid) => {
+    const now = await local.all(), have = new Map(now.map(p => [p.id, p])), skip = hidden();
+    if (stopped) return;
+    for (const d of all) {
+      const p = have.get(d.id);
+      if (!p) { if (!skip.includes(d.id)) now.push({ ...d, shared: true, me: uid, updatedAt: d.at || 0, fresh: true }); }
+      else if (p.shared && !p.pending && !p.push) Object.assign(p, { title: d.title, cells: d.cells, letters: d.letters, players: d.players });
+    }
+    drawList(now.sort((x, y) => y.updatedAt - x.updatedAt));
+  }, console.error).then(f => { off = f; if (stopped) f(); }).catch(console.error);
+}
+
+function drawList(list) {
+  $("list-title").hidden = !list.length;
   $("list").replaceChildren(...list.map(p => {
     const total = [...p.cells].filter(c => c === ".").length, n = Object.keys(p.letters).length;
     const others = p.shared ? Object.entries(p.players || {}).filter(([u]) => u !== p.me).map(([, x]) => x.n) : [];
     const del = make("button", { className: "icon", ariaLabel: `מחיקת ${p.title}`, onclick: async () => { if (await removePuzzle(p)) showHome(turn); } }, icon("trash"));
     return make("li", {}, make("a", { href: "#p=" + p.id },
-      make("img", { src: p.thumb, alt: "" }),
+      make("img", { src: p.thumb || "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", alt: "" }),
       make("span", { className: "txt" }, make("strong", { textContent: p.title }),
-        make("small", { textContent: (n === total ? "הושלם" : `${n} מתוך ${total}`) + (others.length ? ` · עם ${others.join(", ")}` : p.shared ? " · משותף" : "") }),
+        make("small", { textContent: (n === total ? "הושלם" : `${n} מתוך ${total}`) + (p.fresh ? (p.owner === p.me ? " · שלי" : ` · מאת ${p.players?.[p.owner]?.n || "הקבוצה"}`) : others.length ? ` · עם ${others.join(", ")}` : p.shared ? " · משותף" : "") }),
         make("progress", { max: total || 1, value: n }))), del);
   }));
-  $("who").hidden = !store.get("who"); $("who-mail").textContent = store.get("who");
-  show("home");
 }
+$("login").onclick = async () => { try { if (await signedIn()) showHome(turn); } catch (e) { toast(cloudError(e)); } };
 $("logout").onclick = async () => { try { await cloud.signOut(); store.set("who", ""); showHome(turn); } catch (e) { toast(cloudError(e)); } };
 
 async function removePuzzle(p) {
   const mine = p.shared && p.owner === p.me;
-  if (!await confirmBox("למחוק את התשחץ?", mine ? "הוא יימחק גם אצל מי ששיתפת איתו." : p.shared ? "הוא יימחק רק מהטלפון הזה." : "אי אפשר לשחזר אותו אחר כך.", "מחיקה")) return false;
+  if (!await confirmBox("למחוק את התשחץ?", mine ? "הוא יימחק גם אצל שאר הקבוצה." : p.shared ? "הוא יימחק רק מהטלפון הזה." : "אי אפשר לשחזר אותו אחר כך.", "מחיקה")) return false;
   if (mine) {
     try { if (!await signedIn()) return false; } catch (e) { toast(cloudError(e)); return false; }
     busy("מוחק…");
     try { await cloud.removeShared(p.id); } catch { busy(""); toast("אין חיבור לרשת. אפשר לנסות שוב מאוחר יותר."); return false; }
     busy("");
-  }
+  } else if (p.shared) store.set("hidden", [...hidden(), p.id].slice(-200).join(" "));
   await local.remove(p.id);
   return true;
 }
+
+// מעלה תשחץ לקבוצה ברקע. אפשר להמשיך למלא בזמן ההעלאה, ומה שהשתנה בינתיים נשלח אחריה.
+const uploads = new Map();
+async function upload(id) {
+  const live = async () => game?.p.id === id ? game.p : local.get(id);
+  const p = await live(); if (!p || p.shared) return;
+  const sent = structuredClone(p), { uid, name, existed } = await cloud.share(sent, await local.image(id));
+  const q = await live();
+  if (!q) return cloud.removeShared(id); // התשחץ נמחק בזמן ההעלאה
+  const pending = {};
+  for (const k of new Set([...Object.keys(sent.letters), ...Object.keys(q.letters)])) if (existed || sent.letters[k]?.l !== q.letters[k]?.l) pending[k] = q.letters[k] || null;
+  if (Object.keys(pending).length) q.pending = pending;
+  if (existed || q.title !== sent.title || q.cells !== sent.cells || JSON.stringify(q.links) !== JSON.stringify(sent.links)) q.push = { title: q.title, cells: q.cells, links: q.links, gone: [] };
+  for (const v of Object.values(q.letters)) v.u = uid;
+  Object.assign(q, { shared: true, auto: false, me: uid, owner: uid, players: { [uid]: { n: name, c: 0 } } });
+  await local.save(q);
+  if (game?.p === q) { attach(game); render(); }
+}
+function publish(id) {
+  if (!uploads.has(id)) uploads.set(id, upload(id).finally(() => uploads.delete(id)));
+  return uploads.get(id);
+}
+const autoPublish = g => publish(g.p.id).catch(e => { console.error(e); if (!g.closed) g.retry = setTimeout(() => { if (!g.closed) autoPublish(g); }, 20000); });
 
 // ---------- תמונה חדשה ----------
 
@@ -257,6 +303,7 @@ $("review-ok").onclick = async () => {
     const names = new Set((await local.all()).map(p => p.title)), base = "תשחץ " + new Date().toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
     let title = base; for (let i = 2; names.has(title); i++) title = `${base} (${i})`;
     const p = { id: newId(), title, rows: draft.rows, cols: draft.cols, cells: draft.cells.join(""), links: arrows(draft.out.data, draft.out.width, draft.out.height, draft.rows, draft.cols, draft.cells), letters: {}, thumb, updatedAt: Date.now(), shared: false };
+    if (cloud.enabled && store.get("who")) p.auto = true; // עולה לבד לכל הקבוצה
     await local.create(p, await blob.arrayBuffer());
     navigator.storage?.persist?.().catch(() => {});
     draft = null; ask("drop"); $("photo").width = $("photo").height = 1;
@@ -316,7 +363,7 @@ async function openGame(id, my) {
   await g.board.load(url, p.rows, p.cols);
   if (g.closed) return;
   render(); select(null); zoomIcon();
-  if (p.shared) attach(g);
+  if (p.shared) attach(g); else if (p.auto && store.get("who")) autoPublish(g);
 }
 
 async function joinShared(id, my) {
@@ -362,7 +409,7 @@ function attach(g) {
   }).then(link => {
     if (g.closed) return link.close();
     g.link = link; g.out = false; p.me = link.uid;
-    if (p.push) { const { cells, links, gone } = p.push; delete p.push; link.update({ cells, links }); for (const k of gone) link.setLetter(k, null); }
+    if (p.push) { const { title, cells, links, gone } = p.push; delete p.push; link.update({ cells, links, ...(title && { title }) }); for (const k of gone) link.setLetter(k, null); }
     for (const [k, v] of Object.entries(p.pending || {})) link.setLetter(k, v && { l: v.l, u: link.uid });
     delete p.pending; keep();
     if (g.sel) link.setCursor(g.sel.key, g.sel.dir);
@@ -533,14 +580,10 @@ $("share").onclick = async () => {
   if (!p.shared) {
     wait(true); $("share-text").textContent = "מעלה את התמונה…"; dialog("share-box");
     try {
-      const { uid, name } = await cloud.share(p, await local.image(p.id));
-      for (const v of Object.values(p.letters)) v.u = uid;
-      Object.assign(p, { shared: true, me: uid, owner: uid, players: { [uid]: { n: name, c: 0 } } });
-      await local.save(p);
-      if (!g.closed) attach(g);
+      await publish(p.id);
     } catch (e) { console.error(e); $("share-box").close(""); return toast(cloudError(e), 5000); }
   } else { if (!g.link) attach(g); dialog("share-box"); }
-  wait(false); $("share-text").textContent = "החבר פותח את הקישור, נכנס עם שם משתמש וסיסמה וממלא יחד איתך, כל אחד בצבע שלו. זה עובד רק למי שהוזמן.";
+  wait(false); $("share-text").textContent = "החבר פותח את הקישור, נכנס עם שם משתמש וסיסמה וממלא יחד איתך, כל אחד בצבע שלו. מי שבקבוצה רואה את התשחץ גם במסך הבית, בלי קישור.";
 };
 $("share-send").onclick = async () => {
   const text = "פותרים תשחץ ביחד:", url = linkTo(game.p.id);

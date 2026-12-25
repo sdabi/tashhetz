@@ -24,9 +24,9 @@ service cloud.firestore {
     // האפליקציה קוראת את זה מיד אחרי הכניסה, כדי לדעת אם החשבון מורשה
     match /access/check { allow get: if allowed(); }
 
-    // מי שמורשה ויש לו קישור יכול לפתוח ולמלא. אי אפשר לקבל רשימה של כל התשחצים.
+    // כל מי שברשימה רואה את כל התשחצים ויכול למלא. רק מי שהעלה יכול למחוק.
     match /puzzles/{id} {
-      allow get: if allowed();
+      allow read: if allowed();
       allow create: if allowed() && id.size() >= 20 && request.resource.data.owner == request.auth.uid && okPuzzle();
       allow update: if allowed() && okPuzzle()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'cells', 'links', 'letters', 'players']);
