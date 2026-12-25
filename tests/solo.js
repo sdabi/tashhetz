@@ -2,6 +2,7 @@ const { chromium, devices } = require('playwright'); const assert = require('ass
 (async () => {
   const b = await chromium.launch(), c = await b.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined, locale: 'he-IL' }), p = await c.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+  await p.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const firebaseConfig={apiKey:""}' })); // כאן בודקים בלי שיתוף
   await p.goto('http://localhost:5055/'); await p.waitForSelector('#home:not([hidden])'); await p.waitForTimeout(300); await p.screenshot({ path: 'shots/1-home.png' });
   await p.setInputFiles('#file', 'syn/d1.jpg'); await p.waitForSelector('#review:not([hidden])', { timeout: 30000 }); await p.waitForTimeout(500);
   console.log('grid', await p.textContent('#n-rows'), await p.textContent('#n-cols')); await p.screenshot({ path: 'shots/2-review.png' });
