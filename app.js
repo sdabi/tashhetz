@@ -3,7 +3,7 @@ import * as cloud from "./cloud.js";
 import { Board } from "./board.js";
 import { Puzzle, toLetter, parseKey, keyOf } from "./words.js";
 import { arrows } from "./vision.js";
-import { library, level, nameOf, drawPuzzle, verdict } from "./library.js";
+import { library, nameOf, drawPuzzle, verdict } from "./library.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -19,7 +19,7 @@ function toast(text, ms = 3200) {
 function busy(text) { $("busy").hidden = !text; if (text) $("busy-text").textContent = text; }
 function show(id) {
   for (const s of document.querySelectorAll(".screen")) s.hidden = s.id !== id;
-  const probe = getComputedStyle(id === "home" || !id ? document.querySelector(".hero") : document.body).backgroundColor;
+  const probe = getComputedStyle(document.body).backgroundColor;
   document.querySelector("meta[name=theme-color]").content = probe; // הסרגל של הדפדפן בצבע של המסך
 }
 
@@ -177,10 +177,10 @@ async function showLibrary(my) {
   try { [list, mine] = await Promise.all([library(), local.all()]); } catch (e) { console.error(e); toast("הספרייה לא נטענה. אפשר לנסות שוב כשיש קליטה."); return home(); }
   if (my !== turn) return;
   const skip = hidden(), begun = new Map([...group.filter(d => !skip.includes(d.id)), ...mine].filter(p => p.lib).map(p => [p.lib, p]));
-  $("shelf").replaceChildren(...list.map(p => {
+  $("shelf").replaceChildren(...list.filter(p => !p.old).map(p => {
     const old = begun.get(p.id), total = [...p.cells].filter(c => c === ".").length, n = old ? Object.keys(old.letters).length : 0;
-    return make("li", {}, make("button", { onclick: () => old ? go("#p=" + old.id) : startFromLibrary(p) },
-      make("strong", { textContent: p.id.slice(1) }), make("span", { textContent: level(p) }),
+    return make("li", {}, make("button", { className: old ? "begun" : "", onclick: () => old ? go("#p=" + old.id) : startFromLibrary(p) },
+      make("strong", { textContent: p.id.slice(1) }),
       make("small", { textContent: !old ? `${Object.keys(p.links).length} הגדרות` : n === total ? "מלא" : `${n} מתוך ${total}` })));
   }));
   show("library");
@@ -493,7 +493,7 @@ function renderStrip() {
   if (run) {
     $("about-dir").replaceChildren(icon(sel.dir === "h" ? "left" : "down"), `${run.cells.length} אותיות`);
     const ok = check(run);
-    if (ok !== null) $("about-dir").append(make("b", { className: ok ? "good" : "bad", textContent: ok ? "✓ נכון" : "✗ יש טעות" }));
+    if (ok !== null) $("about-dir").append(make("b", { className: ok ? "good" : "bad", textContent: ok ? "✓ נכון, נעול" : "✗ יש טעות" }));
     $("other").hidden = !!p.lib || run.options.length < 2;
   }
   $("turn").replaceChildren(icon(sel.dir === "h" ? "down" : "left"));
@@ -543,13 +543,23 @@ function put(key, l) {
   game.board.letters(p.letters, penOf); renderChecks(); renderStatus(); keep();
 }
 
+// אות במילה שכבר סומנה כנכונה נעולה: אי אפשר לשנות או למחוק אותה
+const locked = key => !!game.solution && ["h", "v"].some(d => { const run = game.puz.run(key, d); return run && check(run); });
+
 function type(l) {
-  const { sel, puz, p } = game;
+  const { puz, p } = game; let { sel } = game;
   if (!sel) return toast("קודם נוגעים במשבצת.");
+  if (locked(sel.key)) { // מי שמקליד את כל המילה עובר מעל האות הנעולה, ומי שדילג עליה ממשיך במשבצת הבאה
+    const same = p.letters[sel.key].l === l; let k = puz.step(sel.key, sel.dir, 1);
+    if (!same) while (k && locked(k)) k = puz.step(k, sel.dir, 1);
+    if (same && k) return select({ key: k, dir: sel.dir });
+    if (!k) return toast("האותיות האלה נכונות ונעולות.");
+    sel = { key: k, dir: sel.dir };
+  }
   const before = Object.keys(p.letters).length;
   put(sel.key, l);
   const run = puz.run(sel.key, sel.dir), next = puz.step(sel.key, sel.dir, 1);
-  if (next) select({ key: next, dir: sel.dir }); else renderStrip();
+  select({ key: next || sel.key, dir: sel.dir });
   if (run && !next && run.cells.every(k => p.letters[k]) && check(run) !== false) game.board.flash();
   const n = Object.keys(p.letters).length;
   if (n > before && n === puz.fillCount && !game.solved) toast(game.solution ? "כל המשבצות מלאות. נשאר לתקן את המילים האדומות." : "כל המשבצות מלאות. כל הכבוד!", 5000);
@@ -558,10 +568,10 @@ function type(l) {
 function erase() {
   const { sel, puz, p } = game;
   if (!sel) return;
-  if (p.letters[sel.key]) { put(sel.key, null); return renderStrip(); }
+  if (p.letters[sel.key] && !locked(sel.key)) { put(sel.key, null); return renderStrip(); }
   const prev = puz.step(sel.key, sel.dir, -1);
   if (!prev) return;
-  if (p.letters[prev]) put(prev, null);
+  if (p.letters[prev] && !locked(prev)) put(prev, null);
   select({ key: prev, dir: sel.dir });
 }
 

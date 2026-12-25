@@ -45,7 +45,7 @@ def build(rows, cols, words, rnd):
                     r, c = p[0] - STEP[d][0] * i, p[1] - STEP[d][1] * i; s = fits(w, r, c, d)
                     if s > 0:
                         k = (r - STEP[d][0], c - STEP[d][1])
-                        best.append((s * 3 + (len(w) - s) * .8 + (2 if k in clue else 0) + rnd.random() * 2.5, w, t, r, c, d))
+                        best.append((s * 3 + (len(w) - s) * .45 + (2 if k in clue else 0) + rnd.random() * 2.5, w, t, r, c, d))
         if not best: break
         put(*max(best)[1:])
     return g, clue, placed
@@ -53,21 +53,24 @@ def build(rows, cols, words, rnd):
 def job(a):
     rows, cols, words, seed, secs = a; rnd = random.Random(seed); end = time.time() + secs; best = None
     while time.time() < end:
-        ws = words[:]; rnd.shuffle(ws); g, clue, placed = build(rows, cols, ws[:170], rnd)
-        s = len(g) + len(clue) + len(placed)
+        ws = words[:]; rnd.shuffle(ws); g, clue, placed = build(rows, cols, ws[:300], rnd)
+        s = len(g) + len(clue) + 2 * len(placed)
         if not best or s > best[0]: best = (s, g, clue, placed)
     return best[1:]
 
 if __name__ == "__main__":
-    plan = [(9, 8)] * 6 + [(11, 9)] * 8 + [(13, 11)] * 6; left = BANK[:]; out = []; n = os.cpu_count() or 2; count = {}
+    FILE = os.path.join(HERE, "..", "puzzles.json")
+    keep = [dict(p, old=True) for p in json.load(open(FILE, encoding="utf8")) if not p["id"].startswith("g")]  # כבר לא בספרייה, אבל מי שהתחיל צריך את הפתרון
+    plan = [(23, 13)] * 20; left = BANK[:]; out = []; n = os.cpu_count() or 2; count = {}
     with Pool(n) as pool:
         for i, (R, C) in enumerate(plan):
-            left = sorted(BANK, key=lambda x: (count.get(x[0], 0), random.Random(x[0] + x[1] + str(i)).random()))[:330]
-            g, clue, placed = max(pool.map(job, [(R, C, left, i * 100 + k, 2.2) for k in range(n)]), key=lambda b: len(b[0]) + len(b[1]) + len(b[2]))
+            left = sorted(BANK, key=lambda x: (count.get(x[0], 0), random.Random(x[0] + x[1] + str(i)).random()))[:420]
+            g, clue, placed = max(pool.map(job, [(R, C, left, i * 100 + k, 3.8) for k in range(n)]), key=lambda b: len(b[0]) + len(b[1]) + 2 * len(b[2]))
+            assert len(placed) >= 40, "פחות מ-40 הגדרות"
             for w, *_ in placed: count[w] = count.get(w, 0) + 1
             cells = "".join("." if (r, c) in g else "#" for r in range(R) for c in range(C)); links = {}; clues = {}
             for w, t, r, c, d in placed:
                 k = f"{r - STEP[d][0]}_{c - STEP[d][1]}"; links[f"{d}_{r}_{c}"] = k; clues.setdefault(k, {})[d] = t
-            out.append(dict(id=f"p{i + 1}", rows=R, cols=C, cells=cells, links=links, clues=clues, solution="".join(g.get((r, c), "#") for r in range(R) for c in range(C))))
+            out.append(dict(id=f"g{i + 1}", rows=R, cols=C, cells=cells, links=links, clues=clues, solution="".join(g.get((r, c), "#") for r in range(R) for c in range(C))))
             print(i + 1, R, C, "words", len(placed), "letters", len(g), f"used {(len(g) + len(clue)) / R / C:.0%}", flush=True)
-    json.dump(out, open(os.path.join(HERE, "..", "puzzles.json"), "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))
+    json.dump(out + keep, open(FILE, "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))
