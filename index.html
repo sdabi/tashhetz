@@ -31,6 +31,14 @@
 </svg>
 
 <!-- מסך הבית -->
+<section id="library" class="screen" hidden>
+  <header class="bar"><button class="icon" data-act="home" aria-label="חזרה"><svg><use href="#i-back"/></svg></button><h2>ספריית התשחצים</h2></header>
+  <main>
+    <p>בתשחצים האלה, כל מילה שממלאים עד הסוף מסומנת: ירוק אם היא נכונה, אדום אם יש בה טעות.</p>
+    <ul id="shelf"></ul>
+  </main>
+</section>
+
 <section id="home" class="screen" hidden>
   <header class="hero">
     <!-- הלוגו הוא תשחץ קטן: שתי הגדרות, ושתי תשובות שנפגשות באות ח -->
@@ -43,6 +51,7 @@
     </h1>
     <label class="btn big" for="file"><svg><use href="#i-camera"/></svg>תשחץ חדש</label>
     <input id="file" type="file" accept="image/*" class="sr">
+    <button class="btn lib" id="to-library">תשחץ מהספרייה</button>
     <p>מצלמים מלמעלה, ישר ובאור טוב, כך שכל הלוח בתמונה.</p>
   </header>
   <main>

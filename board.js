@@ -9,6 +9,7 @@ export class Board {
     this.host = host; host.classList.add("scroller"); host.replaceChildren();
     this.box = el("board", host);
     this.img = document.createElement("img"); this.img.alt = "תמונת התשחץ"; this.img.draggable = false; this.box.append(this.img);
+    this.checks = el("checks", this.box);
     this.marks = el("marks", this.box);
     this.word = el("word", this.marks); this.clue = el("clue-mark", this.marks); this.cell = el("cell-mark", this.marks);
     this.pens = el("pens", this.box); this.friends = el("friends", this.box);
@@ -140,6 +141,10 @@ export class Board {
       const n = document.createElement("span"); n.textContent = f.name; d.append(n);
       return d;
     }));
+  }
+
+  showChecks(list) { // [{ cells, ok }] מילים מלאות, נכונות או לא
+    this.checks.replaceChildren(...list.map(({ cells, ok }) => { const d = el(ok ? "check good" : "check bad"); this.place(d, cells[0], cells.at(-1)); return d; }));
   }
 
   flash() { this.word.classList.remove("done"); void this.word.offsetWidth; this.word.classList.add("done"); }

@@ -64,7 +64,7 @@ export async function share(p, buf) {
   if (old.exists()) return { uid, name, existed: true }; // ניסיון קודם הצליח בסוף
   const letters = Object.fromEntries(Object.entries(p.letters).map(([k, v]) => [k, { l: v.l, u: uid }]));
   const b = fs.writeBatch(db);
-  b.set(ref, { title: p.title, rows: p.rows, cols: p.cols, cells: p.cells, links: p.links, letters, players: { [uid]: { n: name, c: 0 } }, owner: uid, thumb: p.thumb, at: Date.now() });
+  b.set(ref, { title: p.title, rows: p.rows, cols: p.cols, cells: p.cells, links: p.links, letters, players: { [uid]: { n: name, c: 0 } }, owner: uid, thumb: p.thumb, at: Date.now(), ...(p.lib && { lib: p.lib }) });
   b.set(fs.doc(ref, "files", "image"), { data: fs.Bytes.fromUint8Array(new Uint8Array(buf)), type: "image/jpeg" });
   await limit(b.commit(), 90000);
   return { uid, name };

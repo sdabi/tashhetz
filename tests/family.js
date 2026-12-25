@@ -27,5 +27,9 @@ const U = 'http://localhost:5055/', wait = ms => new Promise(r => setTimeout(r, 
   await tapCell(B, 3, 9); await key(B, 'ג'); await until('A gets B letter', async () => (await letters(A)).includes('ג:1'));
   await B.tap('#play [data-act=home]'); await B.tap('#list .icon'); await B.tap('#ask-yes'); await until('B hides it', async () => (await B.$$('#list li')).length === 0);
   await B.reload(); await B.waitForSelector('#home:not([hidden])'); await wait(1500); await until('stays hidden after reload, A keeps it', async () => (await B.$$('#list li')).length === 0 && (await letters(A)).includes('ג:1'));
+  await A.tap('#play [data-act=home]'); await A.tap('#to-library'); await A.tap('#shelf li:first-child button'); await A.waitForSelector('#play:not([hidden])');
+  await until('library puzzle reaches B', async () => (await B.textContent('#list')).includes('מהספרייה'));
+  await B.tap('#list a'); await B.waitForSelector('#play:not([hidden])'); await B.tap('#play [data-act=home]'); await B.tap('#to-library'); const n = B.url(); await B.tap('#shelf li:first-child button');
+  await until('library opens the shared copy at B', async () => B.url() === A.url() && n !== A.url());
   console.log('errors', errs.filter(e => !/TUNNEL/.test(e))); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

@@ -3,6 +3,7 @@ import * as cloud from "./cloud.js";
 import { Board } from "./board.js";
 import { Puzzle, toLetter, parseKey, keyOf } from "./words.js";
 import { arrows } from "./vision.js";
+import { library, level, nameOf, drawPuzzle, verdict } from "./library.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -74,6 +75,7 @@ async function route() {
   try {
     if (m?.[1] === "p") return await openGame(m[2], my);
     if (m?.[1] === "fix") return await openFix(m[2], my);
+    if (location.hash === "#library") return await showLibrary(my);
     if (location.hash === "#new" && draft) return draft.out ? openReview() : openCorners();
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
     draft = null; await showHome(my);
@@ -88,7 +90,7 @@ document.addEventListener("click", e => {
 
 // ---------- בית ----------
 
-let stopWatch = () => {};
+let stopWatch = () => {}, group = []; // group: מה שהקבוצה שיתפה, כפי שנראה לאחרונה
 const hidden = () => store.get("hidden").split(" ").filter(Boolean); // תשחצים של אחרים שהוסתרו בטלפון הזה
 
 async function showHome(my) {
@@ -103,7 +105,7 @@ async function showHome(my) {
   let off = null, stopped = false; stopWatch = () => { stopped = true; off?.(); };
   for (const p of mine) if (p.auto && !p.shared) publish(p.id).catch(console.error); // העלאה שלא הסתיימה קודם
   cloud.watchAll(async (all, uid) => {
-    const now = await local.all(), have = new Map(now.map(p => [p.id, p])), skip = hidden();
+    group = all; const now = await local.all(), have = new Map(now.map(p => [p.id, p])), skip = hidden();
     if (stopped) return;
     for (const d of all) {
       const p = have.get(d.id);
@@ -165,6 +167,36 @@ function publish(id) {
   return uploads.get(id);
 }
 const autoPublish = g => publish(g.p.id).catch(e => { console.error(e); if (!g.closed) g.retry = setTimeout(() => { if (!g.closed) autoPublish(g); }, 20000); });
+
+// ---------- ספרייה ----------
+
+$("to-library").onclick = () => go("#library");
+
+async function showLibrary(my) {
+  let list, mine;
+  try { [list, mine] = await Promise.all([library(), local.all()]); } catch (e) { console.error(e); toast("הספרייה לא נטענה. אפשר לנסות שוב כשיש קליטה."); return home(); }
+  if (my !== turn) return;
+  const skip = hidden(), begun = new Map([...group.filter(d => !skip.includes(d.id)), ...mine].filter(p => p.lib).map(p => [p.lib, p]));
+  $("shelf").replaceChildren(...list.map(p => {
+    const old = begun.get(p.id), total = [...p.cells].filter(c => c === ".").length, n = old ? Object.keys(old.letters).length : 0;
+    return make("li", {}, make("button", { onclick: () => old ? go("#p=" + old.id) : startFromLibrary(p) },
+      make("strong", { textContent: p.id.slice(1) }), make("span", { textContent: level(p) }),
+      make("small", { textContent: !old ? `${Object.keys(p.links).length} הגדרות` : n === total ? "מלא" : `${n} מתוך ${total}` })));
+  }));
+  show("library");
+}
+
+async function startFromLibrary(src) {
+  busy("פותח…");
+  try {
+    const canvas = drawPuzzle(src), small = make("canvas", { width: 160, height: Math.round(160 * src.rows / src.cols) });
+    const sx = small.getContext("2d"); sx.imageSmoothingQuality = "high"; sx.drawImage(canvas, 0, 0, small.width, small.height);
+    const p = { id: newId(), lib: src.id, title: nameOf(src), rows: src.rows, cols: src.cols, cells: src.cells, links: src.links, letters: {}, thumb: small.toDataURL("image/jpeg", .7), updatedAt: Date.now(), shared: false };
+    if (cloud.enabled && store.get("who")) p.auto = true;
+    await local.create(p, await (await toJpeg(canvas, .85)).arrayBuffer());
+    busy(""); go("#p=" + p.id);
+  } catch (e) { console.error(e); busy(""); toast("השמירה נכשלה. אולי נגמר המקום בטלפון."); }
+}
 
 // ---------- תמונה חדשה ----------
 
@@ -362,6 +394,9 @@ async function openGame(id, my) {
   g.board = new Board($("play-board"), k => tap(k));
   await g.board.load(url, p.rows, p.cols);
   if (g.closed) return;
+  if (p.lib) try { g.solution = (await library()).find(x => x.id === p.lib)?.solution; } catch (e) { console.error(e); } // בלי קליטה פשוט אין סימון
+  if (g.closed) return;
+  $("m-fix").hidden = !!p.lib;
   render(); select(null); zoomIcon();
   if (p.shared) attach(g); else if (p.auto && store.get("who")) autoPublish(g);
 }
@@ -378,7 +413,7 @@ async function joinShared(id, my) {
     img.src = url; await img.decode();
     const c = make("canvas", { width: 160, height: Math.round(160 * img.naturalHeight / img.naturalWidth) });
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-    const p = { id, title: d.title, rows: d.rows, cols: d.cols, cells: d.cells, links: d.links, letters: d.letters, players: d.players, owner: d.owner, me: await cloud.uid(), thumb: c.toDataURL("image/jpeg", .7), updatedAt: Date.now(), shared: true };
+    const p = { id, title: d.title, rows: d.rows, cols: d.cols, cells: d.cells, links: d.links, letters: d.letters, players: d.players, owner: d.owner, ...(d.lib && { lib: d.lib }), me: await cloud.uid(), thumb: c.toDataURL("image/jpeg", .7), updatedAt: Date.now(), shared: true };
     await local.create(p, got.buf);
     return p;
   } catch (e) { console.error(e); toast(cloudError(e), 5000); return null; } finally { busy(""); }
@@ -426,11 +461,19 @@ addEventListener("pagehide", () => { if (game) local.save(game.p).catch(() => {}
 // --- ציור ---
 
 const penOf = u => (game.p.players?.[u ?? game.p.me]?.c ?? 0) % 6;
-function render() { game.board.letters(game.p.letters, penOf); $("title").textContent = game.p.title; renderPeople(); renderStatus(); }
+const check = run => game.solution ? verdict(run, game.p.letters, game.solution, game.p.cols) : null;
+function renderChecks() {
+  if (!game.solution) return;
+  const list = [...game.puz.runs.values()].map(run => ({ cells: run.cells, ok: check(run) })), solved = list.every(x => x.ok);
+  game.board.showChecks(list.filter(x => x.ok !== null).sort((a, b) => b.ok - a.ok)); // טעות מצוירת מעל נכון
+  if (solved && game.solved === false) toast("כל הכבוד, פתרתם את הכול!", 6000);
+  game.solved = solved;
+}
+function render() { game.board.letters(game.p.letters, penOf); renderChecks(); $("title").textContent = game.p.title; renderPeople(); renderStatus(); }
 
 function renderStatus() {
   const { p, puz } = game, n = Object.keys(p.letters).length, total = puz.fillCount;
-  $("status").textContent = (n >= total ? "כל המשבצות מלאות" : `${n} מתוך ${total}`) + (p.shared && !game.online ? (game.out ? " · צריך להיכנס כדי לסנכרן" : " · לא מחובר, יסתנכרן אחר כך") : "");
+  $("status").textContent = (game.solved ? "הכול נכון ✓" : n >= total ? "כל המשבצות מלאות" : `${n} מתוך ${total}`) + (p.shared && !game.online ? (game.out ? " · צריך להיכנס כדי לסנכרן" : " · לא מחובר, יסתנכרן אחר כך") : "");
 }
 
 function renderPeople() {
@@ -449,7 +492,9 @@ function renderStrip() {
   if (!sel) return;
   if (run) {
     $("about-dir").replaceChildren(icon(sel.dir === "h" ? "left" : "down"), `${run.cells.length} אותיות`);
-    $("other").hidden = run.options.length < 2;
+    const ok = check(run);
+    if (ok !== null) $("about-dir").append(make("b", { className: ok ? "good" : "bad", textContent: ok ? "✓ נכון" : "✗ יש טעות" }));
+    $("other").hidden = !!p.lib || run.options.length < 2;
   }
   $("turn").replaceChildren(icon(sel.dir === "h" ? "down" : "left"));
   $("turn").ariaLabel = sel.dir === "h" ? "מעבר למאונך" : "מעבר למאוזן";
@@ -495,7 +540,7 @@ function put(key, l) {
   const { p, link } = game, v = l ? { l, ...(p.me ? { u: p.me } : {}) } : null;
   if (v) p.letters[key] = v; else delete p.letters[key];
   if (link) link.setLetter(key, v); else if (p.shared) (p.pending ||= {})[key] = v;
-  game.board.letters(p.letters, penOf); renderStatus(); keep();
+  game.board.letters(p.letters, penOf); renderChecks(); renderStatus(); keep();
 }
 
 function type(l) {
@@ -505,9 +550,9 @@ function type(l) {
   put(sel.key, l);
   const run = puz.run(sel.key, sel.dir), next = puz.step(sel.key, sel.dir, 1);
   if (next) select({ key: next, dir: sel.dir }); else renderStrip();
-  if (run && !next && run.cells.every(k => p.letters[k])) game.board.flash();
+  if (run && !next && run.cells.every(k => p.letters[k]) && check(run) !== false) game.board.flash();
   const n = Object.keys(p.letters).length;
-  if (n > before && n === puz.fillCount) toast("כל המשבצות מלאות. כל הכבוד!", 5000);
+  if (n > before && n === puz.fillCount && !game.solved) toast(game.solution ? "כל המשבצות מלאות. נשאר לתקן את המילים האדומות." : "כל המשבצות מלאות. כל הכבוד!", 5000);
 }
 
 function erase() {
