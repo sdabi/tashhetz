@@ -12,7 +12,7 @@ const U = 'http://localhost:5055/', wait = ms => new Promise(r => setTimeout(r, 
     p.login = async (pass = 'sod12345') => { await p.fill('#login-name', mail); await p.fill('#login-pass', pass); await p.tap('#login-go'); }; return p;
   };
   const tapCell = async (p, r, c) => { const x = await p.locator('#play-board .board').boundingBox(); await p.touchscreen.tap(x.x + (c + .5) * x.width / 13, x.y + (r + .5) * x.height / 13); await wait(450); };
-  const key = (p, l) => p.locator('#keys button', { hasText: l }).first().tap();
+  const key = (p, l) => p.keyboard.insertText(l);
   const letters = p => p.$$eval('.letter', e => e.map(x => x.textContent + ':' + x.dataset.pen).sort().join(' '));
   const until = async (label, f) => { const t = Date.now(); while (Date.now() - t < 12000) { if (await f()) return console.log('ok  ', label, Date.now() - t + 'ms'); await wait(80); } console.log('FAIL', label); process.exitCode = 1; };
 
@@ -27,9 +27,8 @@ const U = 'http://localhost:5055/', wait = ms => new Promise(r => setTimeout(r, 
   await tapCell(B, 3, 9); await key(B, 'ג'); await until('A gets B letter', async () => (await letters(A)).includes('ג:1'));
   await B.tap('#play [data-act=home]'); await B.tap('#list .icon'); await B.tap('#ask-yes'); await until('B hides it', async () => (await B.$$('#list li')).length === 0);
   await B.reload(); await B.waitForSelector('#home:not([hidden])'); await wait(1500); await until('stays hidden after reload, A keeps it', async () => (await B.$$('#list li')).length === 0 && (await letters(A)).includes('ג:1'));
-  await A.tap('#play [data-act=home]'); await A.tap('#to-library'); await A.tap('#shelf li:first-child button'); await A.waitForSelector('#play:not([hidden])');
-  await until('library puzzle reaches B', async () => (await B.textContent('#list')).includes('מהספרייה'));
-  await B.tap('#list a'); await B.waitForSelector('#play:not([hidden])'); await B.tap('#play [data-act=home]'); await B.tap('#to-library'); const n = B.url(); await B.tap('#shelf li:first-child button');
-  await until('library opens the shared copy at B', async () => B.url() === A.url() && n !== A.url());
+  await A.tap('#play [data-act=home]'); await A.waitForSelector('#start'); await A.tap('#start'); await A.waitForSelector('#play:not([hidden])');
+  await until('library puzzle reaches B', async () => (await B.textContent('#list')).includes(await A.textContent('#title')));
+  await B.tap('#list a'); await B.waitForSelector('#play:not([hidden])'); await until('B opens the same library puzzle', async () => B.url() === A.url());
   console.log('errors', errs.filter(e => !/TUNNEL/.test(e))); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

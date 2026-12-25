@@ -75,7 +75,6 @@ async function route() {
   try {
     if (m?.[1] === "p") return await openGame(m[2], my);
     if (m?.[1] === "fix") return await openFix(m[2], my);
-    if (location.hash === "#library") return await showLibrary(my);
     if (location.hash === "#new" && draft) return draft.out ? openReview() : openCorners();
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
     draft = null; await showHome(my);
@@ -168,23 +167,18 @@ function publish(id) {
 }
 const autoPublish = g => publish(g.p.id).catch(e => { console.error(e); if (!g.closed) g.retry = setTimeout(() => { if (!g.closed) autoPublish(g); }, 20000); });
 
-// ---------- ספרייה ----------
+// ---------- תשחץ חדש ----------
 
-$("to-library").onclick = () => go("#library");
-
-async function showLibrary(my) {
+// בוחר תשחץ שעוד לא התחילו, לא כאן ולא בקבוצה
+$("start").onclick = async () => {
   let list, mine;
-  try { [list, mine] = await Promise.all([library(), local.all()]); } catch (e) { console.error(e); toast("הספרייה לא נטענה. אפשר לנסות שוב כשיש קליטה."); return home(); }
-  if (my !== turn) return;
-  const skip = hidden(), begun = new Map([...group.filter(d => !skip.includes(d.id)), ...mine].filter(p => p.lib).map(p => [p.lib, p]));
-  $("shelf").replaceChildren(...list.filter(p => !p.old).map(p => {
-    const old = begun.get(p.id), total = [...p.cells].filter(c => c === ".").length, n = old ? Object.keys(old.letters).length : 0;
-    return make("li", {}, make("button", { className: old ? "begun" : "", onclick: () => old ? go("#p=" + old.id) : startFromLibrary(p) },
-      make("strong", { textContent: p.id.slice(1) }),
-      make("small", { textContent: !old ? `${Object.keys(p.links).length} הגדרות` : n === total ? "מלא" : `${n} מתוך ${total}` })));
-  }));
-  show("library");
-}
+  try { [list, mine] = await Promise.all([library(), local.all()]); } catch (e) { console.error(e); return toast("התשחץ לא נטען. אפשר לנסות שוב כשיש קליטה."); }
+  const used = new Set((store.get("used") + " " + [...group, ...mine].map(p => p.lib || "").join(" ")).split(" ")), all = list.filter(p => !p.old);
+  let free = all.filter(p => !used.has(p.id));
+  if (!free.length) { store.set("used", ""); free = all; toast("סיימתם את כל התשחצים, אז מתחילים סבב חדש."); }
+  const p = free[Math.floor(Math.random() * free.length)];
+  if (await startFromLibrary(p)) store.set("used", store.get("used") + " " + p.id);
+};
 
 async function startFromLibrary(src) {
   busy("פותח…");
@@ -194,7 +188,7 @@ async function startFromLibrary(src) {
     const p = { id: newId(), lib: src.id, title: nameOf(src), rows: src.rows, cols: src.cols, cells: src.cells, links: src.links, letters: {}, thumb: small.toDataURL("image/jpeg", .7), updatedAt: Date.now(), shared: false };
     if (cloud.enabled && store.get("who")) p.auto = true;
     await local.create(p, await (await toJpeg(canvas, .85)).arrayBuffer());
-    busy(""); go("#p=" + p.id);
+    busy(""); go("#p=" + p.id); return true;
   } catch (e) { console.error(e); busy(""); toast("השמירה נכשלה. אולי נגמר המקום בטלפון."); }
 }
 
@@ -487,7 +481,7 @@ function renderPeople() {
 
 function renderStrip() {
   const { sel, puz, p, board } = game, run = sel && puz.run(sel.key, sel.dir);
-  $("hint").hidden = !!sel; $("about").hidden = !run; $("slots").hidden = !sel;
+  $("strip").hidden = !sel; $("about").hidden = !run; $("slots").hidden = !sel;
   $("clue").hidden = !run?.clue; $("turn").hidden = !sel || !(puz.run(sel.key, "h") && puz.run(sel.key, "v"));
   if (!sel) return;
   if (run) {
@@ -500,7 +494,7 @@ function renderStrip() {
   $("turn").ariaLabel = sel.dir === "h" ? "מעבר למאונך" : "מעבר למאוזן";
   $("slots").style.setProperty("--n", run?.cells.length || 1); // במילה ארוכה האותיות קטנות יותר
   $("slots").replaceChildren(...(run?.cells || [sel.key]).map((k, i) => {
-    const b = make("button", { textContent: p.letters[k]?.l || "", ariaLabel: `אות ${i + 1}${p.letters[k] ? ": " + p.letters[k].l : ", ריקה"}`, onclick: () => select({ key: k, dir: sel.dir }) });
+    const b = make("button", { textContent: p.letters[k]?.l || "", ariaLabel: `אות ${i + 1}${p.letters[k] ? ": " + p.letters[k].l : ", ריקה"}`, onclick: () => { openPen(); select({ key: k, dir: sel.dir }); } });
     if (k === sel.key) b.setAttribute("aria-current", "true");
     return b;
   }));
@@ -515,6 +509,7 @@ function renderStrip() {
 }
 
 function select(sel, reveal = true) {
+  if (!sel) pen.blur();
   const g = game, run = sel && g.puz.run(sel.key, sel.dir);
   g.sel = sel; g.board.select(sel?.key, run); renderStrip();
   if (!sel) return;
@@ -526,8 +521,10 @@ function select(sel, reveal = true) {
 
 const SMALL = 34, COMFY = 44;
 function tap(key) {
-  const g = game, sel = g.puz.tap(key, g.sel);
+  const g = game, back = g.sel?.key === key && document.activeElement !== pen; // המקלדת נסגרה: נגיעה באותה משבצת רק פותחת אותה
+  const sel = back ? g.sel : g.puz.tap(key, g.sel);
   if (!sel) return;
+  openPen();
   if (g.board.mode && g.board.cw < SMALL) { // הלוח כולו על המסך: מתקרבים אל המילה
     select(sel, false);
     const run = g.puz.run(sel.key, sel.dir), ks = run && run.cells.length * COMFY < g.board.host.clientWidth ? [run.cells[0], run.cells.at(-1)] : [sel.key];
@@ -575,7 +572,7 @@ function erase() {
   select({ key: prev, dir: sel.dir });
 }
 
-const flip = () => { const { sel, puz } = game; if (sel) { const dir = sel.dir === "h" ? "v" : "h"; if (puz.run(sel.key, dir)) select({ key: sel.key, dir }); } };
+const flip = () => { openPen(); const { sel, puz } = game; if (sel) { const dir = sel.dir === "h" ? "v" : "h"; if (puz.run(sel.key, dir)) select({ key: sel.key, dir }); } };
 $("turn").onclick = flip;
 $("other").onclick = () => {
   const { sel, puz, p, link } = game, run = puz.run(sel.key, sel.dir), next = run.options[(run.options.indexOf(run.clue) + 1) % run.options.length];
@@ -593,25 +590,41 @@ $("play-board").addEventListener("touchend", zoomIcon, { passive: true });
 
 // --- מקלדת ---
 
-for (const l of "קראטופ⌫שדגכעיחלזסבהנמצת") {
-  const b = make("button", l === "⌫" ? { className: "erase", ariaLabel: "מחיקה" } : { textContent: l });
-  if (l === "⌫") b.append(icon("erase"));
-  const act = () => { if (game) l === "⌫" ? erase() : type(l); };
-  let hold;
-  const up = () => { b.classList.remove("hit"); clearInterval(hold); };
-  b.onpointerdown = e => { e.preventDefault(); b.classList.add("hit"); act(); if (l === "⌫") hold = setInterval(act, 220); };
-  b.onpointerup = b.onpointercancel = b.onpointerleave = up;
-  b.onclick = e => { if (e.detail === 0) act(); }; // מקלדת או קורא מסך
-  $("keys").append(b);
+// המקלדת הרגילה של הטלפון כותבת לשדה נסתר. תמיד יש בו תו אחד, כדי שגם מחיקה תורגש.
+const pen = $("pen"), BLANK = "\u00a0";
+const resetPen = () => { pen.value = BLANK; pen.setSelectionRange(1, 1); };
+function openPen() { if (document.activeElement !== pen) pen.focus({ preventScroll: true }); resetPen(); } // רק מתוך נגיעה, אחרת אייפון לא פותח מקלדת
+let composing = false;
+function readPen() {
+  const text = pen.value; resetPen();
+  if (!game) return;
+  if (!text.includes(BLANK) && !text) return erase();
+  for (const x of text) { const l = toLetter(x); if (l) type(l); else if (x === " ") flip(); }
 }
+pen.addEventListener("compositionstart", () => { composing = true; });
+pen.addEventListener("compositionend", () => { composing = false; readPen(); });
+pen.addEventListener("input", () => { if (!composing) readPen(); });
+pen.addEventListener("blur", () => { composing = false; });
+
+// כשהמקלדת פתוחה, המשחק מצטמצם לחלק שנשאר גלוי מעליה
+const view = window.visualViewport;
+function fitView() {
+  const s = $("play").style, open = view.scale < 1.05 && innerHeight - view.height > 80;
+  s.height = open ? view.height + "px" : ""; s.bottom = open ? "auto" : ""; s.top = open ? view.offsetTop + "px" : "";
+  $("play").classList.toggle("typing", open);
+  if (open && game?.sel) requestAnimationFrame(() => { if (game?.sel) game.board.reveal(game.sel.key, game.puz.run(game.sel.key, game.sel.dir)); });
+}
+if (view) { view.addEventListener("resize", fitView); view.addEventListener("scroll", fitView); }
 
 const LATIN = { KeyT: "א", KeyC: "ב", KeyD: "ג", KeyS: "ד", KeyV: "ה", KeyU: "ו", KeyZ: "ז", KeyJ: "ח", KeyY: "ט", KeyH: "י", KeyF: "כ", KeyL: "כ", KeyK: "ל", KeyN: "מ", KeyO: "מ", KeyB: "נ", KeyI: "נ", KeyX: "ס", KeyG: "ע", KeyP: "פ", Semicolon: "פ", KeyM: "צ", Period: "צ", KeyE: "ק", KeyR: "ר", KeyA: "ש", Comma: "ת" };
 document.addEventListener("keydown", e => {
   if (!game || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]") || !$("busy").hidden) return;
   const { sel, puz } = game, arrow = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
   const l = toLetter(e.key) || (/^[א-ת]$/.test(e.key) ? null : LATIN[e.code]);
+  if (e.isComposing || e.keyCode === 229) return; // מקלדת של טלפון: האות מגיעה דרך השדה הנסתר
   if (l) { e.preventDefault(); type(l); }
   else if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); erase(); }
+  else if (e.key === "Enter" && e.target === pen) pen.blur();
   else if (e.key === " " && !e.target.closest("button")) { e.preventDefault(); flip(); }
   else if (arrow && sel) {
     e.preventDefault();

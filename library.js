@@ -3,7 +3,7 @@
 let all = null;
 export const library = () => all ??= fetch("puzzles.json").then(r => { if (!r.ok) throw new Error("library"); return r.json(); }).catch(e => { all = null; throw e; });
 
-export const nameOf = p => `תשחץ ${p.id.slice(1)} מהספרייה`;
+export const nameOf = p => `תשחץ ${p.id.slice(1)}`;
 
 const FONT = '-apple-system, "Segoe UI", "Noto Sans Hebrew", Arial, sans-serif';
 
@@ -26,10 +26,9 @@ export function drawPuzzle(p, S = 116) {
   c.width = p.cols * S; c.height = p.rows * S;
   x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
   x.textAlign = "center"; x.textBaseline = "middle"; x.direction = "rtl"; x.lineWidth = 2; x.strokeStyle = "#a3abbd";
-  for (let r = 0; r < p.rows; r++) for (let k = 0; k < p.cols; k++) { // משבצות שלא בשימוש נשארות לבנות ובלי קווים
+  for (let r = 0; r < p.rows; r++) for (let k = 0; k < p.cols; k++) {
     const q = p.clues[`${r}_${k}`], X = k * S, Y = r * S;
-    if (!q && p.cells[r * p.cols + k] !== ".") continue;
-    if (q) { x.fillStyle = "#eceef4"; x.fillRect(X, Y, S, S); }
+    if (p.cells[r * p.cols + k] !== ".") { x.fillStyle = "#eceef4"; x.fillRect(X, Y, S, S); }
     x.strokeRect(X + (k ? 0 : 1), Y + (r ? 0 : 1), S - (k ? 0 : 1) - (k === p.cols - 1 ? 1 : 0), S - (r ? 0 : 1) - (r === p.rows - 1 ? 1 : 0));
     if (!q) continue;
     x.fillStyle = "#14171f";

@@ -12,7 +12,7 @@ const U = 'http://localhost:5055/', wait = ms => new Promise(r => setTimeout(r, 
     p.login = async (pass = 'sod12345') => { await p.fill('#login-name', mail); await p.fill('#login-pass', pass); await p.tap('#login-go'); }; return p;
   };
   const tapCell = async (p, r, c) => { const x = await p.locator('#play-board .board').boundingBox(); await p.touchscreen.tap(x.x + (c + .5) * x.width / 13, x.y + (r + .5) * x.height / 13); await wait(450); };
-  const key = (p, l) => p.locator('#keys button', { hasText: l }).first().tap();
+  const key = async (p, l) => { await p.focus('#pen'); await p.keyboard.insertText(l); }; // אחרי חלון שנסגר נוגעים שוב, והמקלדת נפתחת
   const letters = p => p.$$eval('.letter', e => e.map(x => x.textContent + ':' + x.dataset.pen).sort().join(' '));
   const until = async (label, f) => { const t = Date.now(); while (Date.now() - t < 12000) { if (await f()) return console.log('ok  ', label, Date.now() - t + 'ms'); await wait(80); } console.log('FAIL', label); process.exitCode = 1; };
 

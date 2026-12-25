@@ -15,7 +15,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const f0 = await at(); await touch('touchStart', 40); for (let d = 45; d <= 90; d += 5) { await touch('touchMove', d); await wait(16); } await touch('touchEnd', 0); await wait(200);
   console.log('pinch', w0, '->', (await box()).width.toFixed(0), 'anchor', f0, '->', await at());
   const tapCell = async (r, cc) => { const x = await box(); await p.touchscreen.tap(x.x + (cc + .5) * x.width / 15, x.y + (r + .5) * x.height / 15); await wait(500); };
-  await tapCell(5, 8); await p.locator('#keys button', { hasText: 'ש' }).first().tap(); await wait(400); await p.screenshot({ path: 'shots/s-play.png' });
+  await tapCell(5, 8); await p.keyboard.insertText('ש'); await wait(400); await p.screenshot({ path: 'shots/s-play.png' });
   // כל הלוח
   await p.tap('#zoom'); await wait(500); const x = await box(), h = await p.locator('#play-board').boundingBox(); console.log('fit all', x.height <= h.height + 1 && x.width <= h.width + 1); await p.screenshot({ path: 'shots/s-all.png' });
   // מחזיר לכיוון השני בנגיעה שנייה
