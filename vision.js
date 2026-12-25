@@ -326,7 +326,39 @@ function trim(m, rows, cols) {
     return [lo, hi];
   };
   const [r0, r1] = edge(m.byRow), [c0, c1] = edge(m.byCol), at = (r, c) => m.nodes[r * (cols + 1) + c];
-  return { cut: r0 || c0 || r1 < rows || c1 < cols, rows: r1 - r0, cols: c1 - c0, quad: [at(r0, c0), at(r0, c1), at(r1, c1), at(r1, c0)] };
+  const nodes = [];
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) nodes.push(at(r, c));
+  return { rows: r1 - r0, cols: c1 - c0, nodes };
+}
+
+// לפעמים העמודה שליד קפל הספר (או שורה בקצה) נשארת בלי קו סוגר, ולכן לא נכנסת למסגרת.
+// אם רוב קווי הלוח ממשיכים מעבר לקצה, מוסיפים עוד שורה או עמודה.
+function extend(maps, gray, nodes, rows, cols) {
+  let g = Array.from({ length: rows + 1 }, (_, r) => nodes.slice(r * (cols + 1), (r + 1) * (cols + 1)));
+  const flip = { right: x => x, left: x => x.map(r => [...r].reverse()), bottom: x => x[0].map((_, c) => x.map(r => r[c])), top: x => x[0].map((_, c) => x.map(r => r[c]).reverse()) };
+  const back = { ...flip, bottom: flip.bottom, top: x => { const n = x[0].length; return Array.from({ length: n }, (_, r) => x.map(line => line[n - 1 - r])); } };
+  for (const side of ["right", "left", "bottom", "top"]) for (let round = 0; round < 3; round++) {
+    const a = flip[side](g), M = side === "right" || side === "left" ? maps.H : maps.V, wide = M === maps.H, n = a[0].length;
+    // עוצמת הקו לאורך הקטע p->q. shift מזיז חצי משבצת הצידה, כדי להשוות לרקע.
+    const along = (p, q, shift) => {
+      let s = 0;
+      for (let i = 0; i < 8; i++) {
+        const t = .14 + i * .06, x = Math.round(p.x + (q.x - p.x) * t + (wide ? 0 : shift)), y = Math.round(p.y + (q.y - p.y) * t + (wide ? shift : 0)), w = 2 + Math.round(t * 5);
+        let m = 0;
+        for (let d = -w; d <= w; d++) { const X = wide ? x : x + d, Y = wide ? y + d : y; if (X >= 0 && Y >= 0 && X < gray.w && Y < gray.h) m = Math.max(m, M[Y * gray.w + X]); }
+        s += m / 8;
+      }
+      return s;
+    };
+    const next = a.map(l => { const [o, p, q] = l.slice(n - 3), k = clamp(dist(p, q) / dist(o, p), .92, 1.08); return { x: q.x + (q.x - p.x) * k, y: q.y + (q.y - p.y) * k }; });
+    const half = dist(a[0][n - 1], a[1][n - 1]) / 2;
+    const inside = a.map(l => along(l[n - 2], l[n - 1], 0)).sort((x, y) => x - y)[a.length >> 1];
+    const hits = a.filter((l, i) => { const s = i < a.length - 1 ? 1 : -1; return along(l[n - 1], next[i], 0) - along(l[n - 1], next[i], half * s) > inside * .4; }).length;
+    if (hits < a.length * .6) break;
+    g = back[side](a.map((l, i) => [...l, next[i]]));
+  }
+  const R = g.length - 1, C = g[0].length - 1;
+  return { rows: R, cols: C, quad: [g[0][0], g[0][C], g[R][C], g[R][0]] };
 }
 
 function countGrid(F) {
@@ -367,9 +399,10 @@ export function detect(src, w, h) {
     if (best && best.confidence > .6) break;
   }
   if (best) {
-    const t = trim(best.m, best.rows, best.cols), { confidence } = best;
-    if (!t.cut || t.rows < 4 || t.cols < 4) return { quad: scaleQ(best.quad, gray.f), rows: best.rows, cols: best.cols, confidence };
-    return { quad: scaleQ(t.quad, gray.f), rows: t.rows, cols: t.cols, confidence };
+    let t = trim(best.m, best.rows, best.cols);
+    if (t.rows < 4 || t.cols < 4) t = { rows: best.rows, cols: best.cols, nodes: best.m.nodes };
+    const e = extend({ H, V }, gray, t.nodes, t.rows, t.cols);
+    return { quad: scaleQ(e.quad, gray.f), rows: e.rows, cols: e.cols, confidence: best.confidence };
   }
   const m = .08;
   return { quad: [{ x: w * m, y: h * m }, { x: w * (1 - m), y: h * m }, { x: w * (1 - m), y: h * (1 - m) }, { x: w * m, y: h * (1 - m) }], rows: 13, cols: 13, confidence: 0 };
@@ -405,7 +438,8 @@ export function rectify(src, w, h, quad, rows, cols, maxSide = 2000) {
     }
   }
   brighten(out, W, H, cw, ch);
-  return { data: out, width: W, height: H, cells: classify(out, W, H, rows, cols).replace(/\./g, (_, i) => m.open[i] ? "x" : ".") };
+  const cells = classify(out, W, H, rows, cols).replace(/\./g, (_, i) => m.open[i] ? "x" : ".");
+  return { data: out, width: W, height: H, cells };
 }
 
 // מיישר תאורה: צללים וגוון צהבהב נעלמים והנייר נראה לבן, בלי לפגוע בצבעים שבדף.
@@ -452,18 +486,18 @@ export function features(d, W, H, rows, cols) {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = ((y + y0) * W + x + x0) * 4; g[y * w + x] = d[p] * .299 + d[p + 1] * .587 + d[p + 2] * .114; }
     const sorted = Float32Array.from(g).sort(), paper = sorted[(sorted.length * .7) | 0], deep = sorted[(sorted.length * .03) | 0];
     const th = paper - Math.max(26, (paper - deep) * .42);
-    const B = 6, blocks = new Float32Array(B * B); let ink = 0, trans = 0;
+    const B = 6, blocks = new Float32Array(B * B); let ink = 0, trans = 0, mid = 0;
     for (let y = 0; y < h; y++) {
       let prev = 0;
       for (let x = 0; x < w; x++) {
         const on = g[y * w + x] < th ? 1 : 0;
-        if (on) { ink++; blocks[((y * B / h) | 0) * B + ((x * B / w) | 0)]++; }
+        if (on) { ink++; if (x > w * .32 && x < w * .68 && y > h * .26 && y < h * .74) mid++; blocks[((y * B / h) | 0) * B + ((x * B / w) | 0)]++; }
         if (on !== prev) trans++;
         prev = on;
       }
     }
     const per = w * h / (B * B);
-    out.push({ ink: ink / (w * h), trans: trans / h, spread: blocks.reduce((n, b) => n + (b > per * .06 ? 1 : 0), 0) / (B * B), paper });
+    out.push({ mid: mid / (w * h * .36 * .48), ink: ink / (w * h), trans: trans / h, spread: blocks.reduce((n, b) => n + (b > per * .06 ? 1 : 0), 0) / (B * B), paper });
   }
   return out;
 }
@@ -473,6 +507,44 @@ export function classify(d, W, H, rows, cols) {
   return features(d, W, H, rows, cols).map(f => {
     if (f.paper < 95 && f.trans < 2.5) return "x";
     const score = f.trans / 5 + f.spread / .5 + f.ink / .12; // טקסט: הרבה מעברים, פזור על כל המשבצת
-    return score > .95 ? "#" : ".";
+    return score > .95 || f.mid > .06 ? "#" : "."; // הגדרה קצרה יושבת במרכז, וחץ תמיד בצד
   }).join("");
+}
+
+// קורא את החצים שמצוירים במשבצת הראשונה של כל מילה, כולל חצים שבורים.
+// מחזיר { "h_שורה_עמודה": "שורה_עמודה של ההגדרה" }, באותו מבנה של links ב-words.js.
+export function arrows(d, W, H, rows, cols, cells) {
+  const cw = W / cols, ch = H / rows, links = {};
+  const clue = (r, c) => r >= 0 && c >= 0 && r < rows && c < cols && cells[r * cols + c] === "#";
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (cells[r * cols + c] !== ".") continue;
+    const x0 = Math.round((c + .045) * cw), y0 = Math.round((r + .045) * ch), w = Math.round(cw * .91), h = Math.round(ch * .91);
+    const g = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = ((y + y0) * W + x + x0) * 4; g[y * w + x] = d[p] * .299 + d[p + 1] * .587 + d[p + 2] * .114; }
+    const s = Float32Array.from(g).sort(), paper = s[(s.length * .7) | 0], deep = s[(s.length * .004) | 0], th = paper - Math.max(34, (paper - deep) * .4);
+    const mask = Uint8Array.from(g, v => v < th ? 1 : 0), { label, comps } = components(mask, w, h);
+    for (const k of comps) {
+      const bw = (k.x1 - k.x0 + 1) / w, bh = (k.y1 - k.y0 + 1) / h;
+      if (Math.max(bw, bh) < .13 || Math.max(bw, bh) > .6 || k.n < w * h * .003) continue;
+      const mean = (inside, val) => { let t = 0, n = 0; for (let y = k.y0; y <= k.y1; y++) for (let x = k.x0; x <= k.x1; x++) if (label[y * w + x] === k.id && inside(x, y)) { t += val(x, y); n++; } return t / n; };
+      const near = .05, e = 3, X = x => x / w, Y = y => y / h;
+      const say = (dir, rr, cc) => { if (clue(rr, cc)) links[`${dir}_${r}_${c}`] ??= `${rr}_${cc}`; };
+      // הזנב נוגע בצד שממנו החץ בא. אם הראש רחוק מקו הזנב, החץ שבור.
+      if (X(w - 1 - k.x1) < near) {
+        const t = Y(mean(x => x > k.x1 - e, (_, y) => y)), down = Y(k.y1) - t, up = t - Y(k.y0);
+        if (t > .12 && t < .88) say(down > .14 && down > up * 2.2 ? "v" : "h", r, c + 1);
+      } else if (X(k.x0) < near) {
+        const t = Y(mean(x => x < k.x0 + e, (_, y) => y)), down = Y(k.y1) - t, up = t - Y(k.y0);
+        if (down > .14 && down > up * 2.2) say("v", r, c - 1);
+      }
+      if (Y(k.y0) < near) {
+        const t = X(mean((_, y) => y < k.y0 + e, x => x)), left = t - X(k.x0), right = X(k.x1) - t;
+        if (t > .12 && t < .92) say(left > .14 && left > right * 2.2 ? "h" : "v", r - 1, c);
+      } else if (Y(h - 1 - k.y1) < near) {
+        const t = X(mean((_, y) => y > k.y1 - e, x => x)), left = t - X(k.x0), right = X(k.x1) - t;
+        if (left > .14 && left > right * 2.2) say("h", r + 1, c);
+      }
+    }
+  }
+  return links;
 }

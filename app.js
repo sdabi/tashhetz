@@ -2,6 +2,7 @@ import * as local from "./local.js";
 import * as cloud from "./cloud.js";
 import { Board } from "./board.js";
 import { Puzzle, toLetter, parseKey, keyOf } from "./words.js";
+import { arrows } from "./vision.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -232,7 +233,7 @@ $("review-ok").onclick = async () => {
     const thumb = toCanvas(draft.out, 160).toDataURL("image/jpeg", .7);
     const names = new Set((await local.all()).map(p => p.title)), base = "תשחץ " + new Date().toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
     let title = base; for (let i = 2; names.has(title); i++) title = `${base} (${i})`;
-    const p = { id: newId(), title, rows: draft.rows, cols: draft.cols, cells: draft.cells.join(""), links: {}, letters: {}, thumb, updatedAt: Date.now(), shared: false };
+    const p = { id: newId(), title, rows: draft.rows, cols: draft.cols, cells: draft.cells.join(""), links: arrows(draft.out.data, draft.out.width, draft.out.height, draft.rows, draft.cols, draft.cells), letters: {}, thumb, updatedAt: Date.now(), shared: false };
     await local.create(p, await blob.arrayBuffer());
     navigator.storage?.persist?.().catch(() => {});
     draft = null; ask("drop"); $("photo").width = $("photo").height = 1;
@@ -257,7 +258,10 @@ async function saveFix() {
   if (now !== p.cells) {
     const gone = Object.keys(p.letters).filter(k => { const { r, c } = parseKey(k); return cells[r * p.cols + c] !== "."; });
     p.cells = now; for (const k of gone) delete p.letters[k];
-    p.push = { cells: now, gone }; // יישלח לחברים כשהמשחק ייפתח
+    const img = review.board.img, c = make("canvas", { width: img.naturalWidth, height: img.naturalHeight }), x = c.getContext("2d");
+    x.drawImage(img, 0, 0);
+    p.links = { ...arrows(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, p.rows, p.cols, cells), ...p.links };
+    p.push = { cells: now, links: p.links, gone }; // יישלח לחברים כשהמשחק ייפתח
     await local.save(p);
   }
   replace("#p=" + id);
@@ -330,7 +334,7 @@ function attach(g) {
   }).then(link => {
     if (g.closed) return link.close();
     g.link = link; p.me = link.uid;
-    if (p.push) { const { cells, gone } = p.push; delete p.push; link.update({ cells }); for (const k of gone) link.setLetter(k, null); }
+    if (p.push) { const { cells, links, gone } = p.push; delete p.push; link.update({ cells, links }); for (const k of gone) link.setLetter(k, null); }
     for (const [k, v] of Object.entries(p.pending || {})) link.setLetter(k, v && { l: v.l, u: link.uid });
     delete p.pending; keep();
     if (g.sel) link.setCursor(g.sel.key, g.sel.dir);

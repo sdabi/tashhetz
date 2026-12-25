@@ -33,19 +33,23 @@ export class Puzzle {
     this.assign();
   }
 
-  // לכל מילה הגדרה אחת. אם נשארה הגדרה בלי אף מילה, כנראה יש לה חץ שבור:
-  // לוקחים מילה סמוכה מהגדרה שיש לה יותר ממילה אחת.
+  // לכל מילה הגדרה אחת. links מגיע מהחצים שבתמונה (או מבחירה ידנית) והוא קובע.
+  // למילים בלי חץ מנחשים: ההגדרה הסמוכה, ועדיף אחת שעוד אין לה מילה.
   assign() {
     const load = new Map();
     const add = (k, n) => load.set(k, (load.get(k) || 0) + n);
-    for (const run of this.runs.values()) { run.clue = run.options[0] || null; if (run.clue) add(run.clue, 1); }
+    for (const run of this.runs.values()) {
+      run.sure = run.options.includes(this.links[run.id]);
+      if (run.sure) { run.clue = this.links[run.id]; add(run.clue, 1); }
+    }
+    const taken = new Set(load.keys());
+    for (const run of this.runs.values()) if (!run.sure) { run.clue = run.options.find(k => !taken.has(k)) || run.options[0] || null; if (run.clue) add(run.clue, 1); }
     for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) {
       const k = keyOf(r, c);
       if (this.type(r, c) !== "#" || load.get(k)) continue;
-      const run = [...this.runs.values()].find(x => x.options.includes(k) && load.get(x.clue) > 1);
+      const run = [...this.runs.values()].find(x => !x.sure && x.options.includes(k) && load.get(x.clue) > 1);
       if (run) { add(run.clue, -1); run.clue = k; add(k, 1); }
     }
-    for (const run of this.runs.values()) if (run.options.includes(this.links[run.id])) run.clue = this.links[run.id];
   }
 
   run(key, dir) { return this.at[dir].get(key) || null; }
@@ -60,12 +64,12 @@ export class Puzzle {
       if (cur?.key === key) return { key, dir: cur.dir === "h" ? "v" : "h" }; // נגיעה שנייה מחליפה כיוון
       const now = cur && this.run(cur.key, cur.dir);
       if (now?.cells.includes(key)) return { key, dir: cur.dir };
-      const sh = h.cells[0] === key, sv = v.cells[0] === key;
-      return { key, dir: sh !== sv ? (sh ? "h" : "v") : cur?.dir || "h" }; // תחילת מילה עדיפה
+      const score = x => (x.cells[0] === key ? 1 : 0) + (x.cells[0] === key && x.sure ? 2 : 0); // תחילת מילה עדיפה, ועוד יותר אם יש שם חץ
+      return { key, dir: score(h) !== score(v) ? (score(h) > score(v) ? "h" : "v") : cur?.dir || "h" };
     }
     // נגיעה בהגדרה: עוברים לתחילת המילה שלה. נגיעה נוספת עוברת למילה הבאה של אותה הגדרה.
-    const own = [...this.runs.values()].filter(x => x.clue === key);
-    const list = own.length ? own : [...this.runs.values()].filter(x => x.options.includes(key));
+    const own = [...this.runs.values()].filter(x => x.clue === key), sure = own.filter(x => x.sure);
+    const list = sure.length ? sure : own.length ? own : [...this.runs.values()].filter(x => x.options.includes(key));
     if (!list.length) return null;
     const i = cur ? list.indexOf(this.run(cur.key, cur.dir)) : -1, next = list[(i + 1) % list.length];
     return { key: next.cells[0], dir: next.dir };

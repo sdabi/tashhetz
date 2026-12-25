@@ -13,6 +13,6 @@ if (g.rows === t.rows && g.cols === t.cols) {
   msg += ` clue-min ${a.slice(0,4).map(v=>v.toFixed(2))} fill-max ${b.slice(0,4).map(v=>v.toFixed(2))}`;
   msg += ` picture-as-fill ${pic} | cells wrong ${bad}/${fill} ${errs.slice(0, 6).join(' ')}`;
 }
-console.log(msg + ` rectify ${Date.now() - t1}ms ${o.width}x${o.height}`);
+console.log(msg + ` arrows ${Object.keys(V.arrows(o.data, o.width, o.height, g.rows, g.cols, o.cells)).length} rectify ${Date.now() - t1}ms ${o.width}x${o.height}`);
 fs.writeFileSync(`syn/${f}.rgba`, o.data); 
 execFileSync('python3', ['-c', `from PIL import Image\nImage.frombytes('RGBA',(${o.width},${o.height}),open('syn/${f}.rgba','rb').read()).convert('RGB').save('syn/${f}-out.jpg',quality=80)`]); fs.unlinkSync(`syn/${f}.rgba`);
