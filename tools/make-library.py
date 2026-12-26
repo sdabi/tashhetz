@@ -1,4 +1,5 @@
-"""בונה את puzzles.json: תשחצים מקוריים וצפופים מתוך clues.txt. הרצה: python3 tools/make-library.py
+"""בונה את puzzles.json: תשחצים מקוריים וצפופים מתוך clues.txt. הרצה: python3 tools/make-library.py 10 [קובץ]
+מוסיף 10 תשחצים חדשים ולא נוגע בקיימים, כי אולי כבר התחילו אותם. בקובץ אפשר לתת הגדרות שחשוב לשבץ.
 השורה העליונה והעמודה הימנית הן הגדרות, ובפנים כל משבצת היא אות או הגדרה. הבנייה הולכת משבצת אחר משבצת
 (מימין לשמאל, מלמעלה למטה) ושומרת בכל שלב את הלוחות החלקיים הטובים ביותר."""
 import json, math, os, random, sys, time
@@ -8,7 +9,13 @@ CLUES = {}
 for line in open(os.path.join(HERE, "clues.txt"), encoding="utf8"):
     if line.strip():
         w, t = line.strip().split("|"); assert all("א" <= x <= "ת" for x in w), line; CLUES.setdefault(w.translate(FIN), []).append(t)
-R, C, BEAM, COUNT = 19, 12, 700, 20
+R, C, BEAM = 19, 12, 700
+# מילים נדירות: משתמשים בהן רק כשאין ברירה
+RARE = {w.translate(FIN) for w in "ליש עפר אשד בטא רז אץ אוץ מך ביב לץ טף אמנ רש פת הס נא ארס אסם עכב מלל נשך ניב רד שה פז תאו פור שתל מתן אשל רם מור פרע נהרה מעצרה רהב תווך כסות נאקה בכר נהי רפש נוקד אמה עריץ".split()}
+WANT = {}
+if len(sys.argv) > 2:
+    for line in open(sys.argv[2], encoding="utf8"):
+        if "|" in line: w, t = line.strip().split("|"); WANT.setdefault(w.translate(FIN), []).append(t)
 
 def trie(words, most):
     """לכל התחלה של מילה: אילו אותיות אפשר להוסיף, וכמה מילים נשארות אפשריות"""
@@ -22,7 +29,8 @@ def trie(words, most):
 def build(seed, count):
     rnd = random.Random(seed); H, W = R - 1, C - 1; words = set(CLUES)
     tries = [trie(words, n) for n in range(max(H, W) + 1)]
-    worth = {w: len(w) * .75 - .8 * count.get(w, 0) + rnd.random() * .8 for w in words}
+    worth = {w: len(w) * .75 - .5 * count.get(w, 0) + rnd.random() * .8 - (1.5 if w in RARE and w not in WANT else 0)
+             + (2.2 if any(not count.get((w, t)) for t in WANT.get(w, ())) else 0) for w in words}
     # מצב: ניקוד, שורה נוכחית (תחילת מילה), תחילת מילה בכל עמודה, מילים ששומשו, משבצות
     beam = [(0.0, "", ("",) * W, frozenset(), "")]
     for i in range(H * W):
@@ -94,7 +102,7 @@ def ways(p, room):
 
 def lay(inner, count, rnd):
     g = [["#"] * C] + [list(inner[i * (C - 1):(i + 1) * (C - 1)])[::-1] + ["#"] for i in range(R - 1)]
-    links, clues, placed = {}, {}, []; cover = set()
+    links, clues, placed = {}, {}, []; cover = set(); said = set()
     for d, dr, dc in (("h", 0, -1), ("v", 1, 0)):
         for r in range(R):
             for c in range(C):
@@ -104,7 +112,9 @@ def lay(inner, count, rnd):
                 if len(w) < 2: continue
                 ts = CLUES.get(w)
                 if not ts: return None
-                t = ts[(count.get(w, 0) + rnd.randrange(len(ts))) % len(ts)]; k = f"{r - dr}_{c - dc}"
+                ts = [t for t in ts if t not in said]  # הגדרה לא חוזרת באותו לוח, גם לא עם תשובה אחרת
+                if not ts: return None
+                t = min(ts, key=lambda t: (count.get((w, t), 0), t not in WANT.get(w, ()), rnd.random())); said.add(t); k = f"{r - dr}_{c - dc}"
                 links[f"{d}_{r}_{c}"] = k; clues.setdefault(k, {})[d] = t; placed.append(w)
                 cover |= {(r + dr * i, c + dc * i) for i in range(len(w))}
     letters = sum(x != "#" for row in g for x in row)
@@ -116,18 +126,27 @@ def job(a): return build(*a)
 
 if __name__ == "__main__":
     FILE = os.path.join(HERE, "..", "puzzles.json")
-    keep = [dict(p, old=True) for p in json.load(open(FILE, encoding="utf8")) if not p["id"].startswith("k")]  # כבר לא בספרייה, אבל מי שהתחיל צריך את הפתרון
-    out, count, n, seed = [], {}, os.cpu_count() or 2, 0; want = int(sys.argv[1]) if len(sys.argv) > 1 else COUNT
+    have = json.load(open(FILE, encoding="utf8")); now = [p for p in have if not p.get("old")]; old = [p for p in have if p.get("old")]
+    def words_of(p):
+        for key, k in p["links"].items():
+            d, r, c = key.split("_"); r, c, w = int(r), int(c), ""
+            while r < p["rows"] and c >= 0 and p["solution"][r * p["cols"] + c] != "#": w += p["solution"][r * p["cols"] + c]; r += d == "v"; c -= d == "h"
+            yield w, p["clues"][k][d]
+    count = {}
+    def add(p):
+        for w, t in words_of(p): count[w] = count.get(w, 0) + 1; count[w, t] = count.get((w, t), 0) + 1
+    for p in now: add(p)
+    out, n, seed, first = [], os.cpu_count() or 2, 5000, len(now) + 1; want = int(sys.argv[1]); end = seed + 100 * n
     with Pool(n) as pool:
         while len(out) < want:
             got = [x for x in pool.map(job, [(seed + k, count) for k in range(n)]) if x]; seed += n
-            assert seed < 100 * n, "לא נמצאו מספיק לוחות"
-            for _, (p, placed, letters) in sorted(got, key=lambda x: -x[0])[:3]:
+            assert seed < end, "לא נמצאו מספיק לוחות"
+            for _, (p, placed, letters) in sorted(got, key=lambda x: -x[0])[:2]:
                 if len(out) == want: break
                 blank = sum(p["solution"][i] == "#" and f"{i // C}_{i % C}" not in p["clues"] for i in range(R * C))
                 if len(placed) < 40 or blank > 10: continue
-                for w in placed: count[w] = count.get(w, 0) + 1
-                out.append(dict(id=f"k{len(out) + 1}", **p))
+                out.append(dict(id=f"k{first + len(out)}", **p)); add(p)
                 print(len(out), "words", len(placed), "letters", letters, "blank", blank, "avg", round(sum(map(len, placed)) / len(placed), 2), flush=True)
-    print("words used", len(count), "most", sorted(count.items(), key=lambda x: -x[1])[:8])
-    json.dump(out + keep, open(FILE, "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))
+    top = sorted(((v, k) for k, v in count.items() if isinstance(k, str)), reverse=True)[:6]
+    print("wanted clues placed", sum(bool(count.get((w, t))) for w in WANT for t in WANT[w]), "of", sum(map(len, WANT.values())), "most used", top)
+    json.dump(now + out + old, open(FILE, "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))
