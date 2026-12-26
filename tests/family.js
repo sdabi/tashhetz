@@ -30,5 +30,13 @@ const U = 'http://localhost:5055/', wait = ms => new Promise(r => setTimeout(r, 
   await A.tap('#play [data-act=home]'); await A.waitForSelector('#start'); await A.tap('#start'); await A.waitForSelector('#play:not([hidden])');
   await until('library puzzle reaches B', async () => (await B.textContent('#list')).includes(await A.textContent('#title')));
   await B.tap('#list a'); await B.waitForSelector('#play:not([hidden])'); await until('B opens the same library puzzle', async () => B.url() === A.url());
+  { // ניקוד: דנה כותבת את התשובה הראשונה ושניהם רואים
+    const lib = await (await fetch(new URL('puzzles.json', U))).json(), num = (await A.textContent('#title')).match(/\d+/)[0], q = lib.find(x => x.id === 'k' + num), key0 = Object.keys(q.links).find(k => k.startsWith('v_1_')), k0 = +key0.split('_')[2];
+    const x = await A.locator('#play-board .board').boundingBox(); await A.touchscreen.tap(x.x + (k0 + .5) * x.width / q.cols, x.y + 1.5 * x.height / q.rows); await wait(500);
+    if (!(await A.locator('#about-dir use').getAttribute('href')).includes('down')) await A.tap('#turn');
+    for (let r = 1; r < q.rows && q.solution[r * q.cols + k0] !== '#'; r++) await key(A, q.solution[r * q.cols + k0]);
+    await until('A score', async () => /אני 1/.test(await A.textContent('#score'))); await until('B sees A score', async () => /דנה 1/.test(await B.textContent('#score'))); await B.screenshot({ path: 'shots/score.png' });
+    await B.tap('#play [data-act=home]'); await until('home total', async () => await B.isVisible('#total') && /דנה 1/.test(await B.textContent('#total-row'))); await B.screenshot({ path: 'shots/score-home.png' });
+  }
   console.log('errors', errs.filter(e => !/TUNNEL/.test(e))); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

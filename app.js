@@ -3,7 +3,7 @@ import * as cloud from "./cloud.js";
 import { Board } from "./board.js";
 import { Puzzle, toLetter, parseKey, keyOf } from "./words.js";
 import { arrows } from "./vision.js";
-import { library, nameOf, drawPuzzle, verdict } from "./library.js";
+import { library, nameOf, drawPuzzle, verdict, scores } from "./library.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -97,7 +97,7 @@ async function showHome(my) {
   if (my !== turn) return;
   stopWatch(); drawList(mine);
   const who = cloud.enabled && store.get("who");
-  $("who").hidden = !cloud.enabled; $("logout").hidden = !who; $("login").hidden = !!who;
+  $("who").hidden = !cloud.enabled; $("total").hidden = true; $("logout").hidden = !who; $("login").hidden = !!who;
   $("who-text").textContent = who ? `מחובר: ${who}. כל תשחץ חדש מופיע אצל כל הקבוצה.` : "נכנסים כדי לראות את התשחצים של הקבוצה.";
   show("home");
   if (!who) return;
@@ -111,8 +111,21 @@ async function showHome(my) {
       if (!p) { if (!skip.includes(d.id)) now.push({ ...d, shared: true, me: uid, updatedAt: d.at || 0, fresh: true }); }
       else if (p.shared && !p.pending && !p.push) Object.assign(p, { title: d.title, cells: d.cells, letters: d.letters, players: d.players });
     }
-    drawList(now.sort((x, y) => y.updatedAt - x.updatedAt));
+    drawList(now.sort((x, y) => y.updatedAt - x.updatedAt)); drawTotal(all, uid);
   }, console.error).then(f => { off = f; if (stopped) f(); }).catch(console.error);
+}
+
+// סיכום של כל התשחצים שהקבוצה פותרת עכשיו
+async function drawTotal(all, uid) {
+  const sum = {}, who = {}; let list;
+  try { list = await library(); } catch { return; }
+  for (const d of all) {
+    for (const [u, x] of Object.entries(d.players || {})) who[u] = x;
+    const s = d.lib && list.find(p => p.id === d.lib)?.solution; if (!s) continue;
+    for (const [u, n] of Object.entries(scores(d, new Puzzle(d), s))) sum[u] = (sum[u] || 0) + n;
+  }
+  const rows = Object.keys(who).map((u, i) => ({ name: u === uid ? "אני" : who[u].n, pen: i % 6, n: sum[u] || 0 }));
+  $("total").hidden = !Object.keys(sum).length; $("total-row").replaceChildren(...scoreRow(rows));
 }
 
 function drawList(list) {
@@ -382,14 +395,19 @@ async function openGame(id, my) {
     if (!p) return replace(location.pathname + location.search);
     buf = await local.image(id);
   }
+  let blob = new Blob([buf], { type: "image/jpeg" }), src = null;
+  if (p.lib) try { // מציירים מחדש, כדי שתיקון של הגדרה יגיע גם למי שכבר התחיל. בלי קליטה נשארים עם התמונה השמורה ובלי סימון
+    src = (await library()).find(x => x.id === p.lib);
+    if (src) blob = await toJpeg(drawPuzzle(src), .85);
+  } catch (e) { console.error(e); }
+  if (my !== turn) return;
   show("play");
-  const url = URL.createObjectURL(new Blob([buf], { type: "image/jpeg" }));
+  const url = URL.createObjectURL(blob);
   const g = game = { p, url, puz: new Puzzle(p), sel: null, friends: [], online: false };
   g.board = new Board($("play-board"), k => tap(k));
   await g.board.load(url, p.rows, p.cols);
   if (g.closed) return;
-  if (p.lib) try { g.solution = (await library()).find(x => x.id === p.lib)?.solution; } catch (e) { console.error(e); } // בלי קליטה פשוט אין סימון
-  if (g.closed) return;
+  g.solution = src?.solution; $("score").hidden = true;
   $("m-fix").hidden = !!p.lib;
   render(); select(null); zoomIcon();
   if (p.shared) attach(g); else if (p.auto && store.get("who")) autoPublish(g);
@@ -460,8 +478,21 @@ function renderChecks() {
   if (!game.solution) return;
   const list = [...game.puz.runs.values()].map(run => ({ cells: run.cells, ok: check(run) })), solved = list.every(x => x.ok);
   game.board.showChecks(list.filter(x => x.ok !== null).sort((a, b) => b.ok - a.ok)); // טעות מצוירת מעל נכון
-  if (solved && game.solved === false) toast("כל הכבוד, פתרתם את הכול!", 6000);
-  game.solved = solved;
+  if (solved && game.solved === false) {
+    const best = Object.entries(scores(game.p, game.puz, game.solution)).sort((a, b) => b[1] - a[1]), who = best[1] && best[0][1] > best[1][1] ? game.p.players?.[best[0][0]]?.n : "";
+    toast(who ? `פתרתם את הכול! במקום הראשון: ${who}, עם ${best[0][1]} הגדרות.` : "כל הכבוד, פתרתם את הכול!", 7000);
+  };
+  game.solved = solved; renderScore();
+}
+
+// שורת ניקוד: [{ name, pen, n }], מהגבוה לנמוך
+const scoreRow = list => list.sort((a, b) => b.n - a.n).map((x, i) => {
+  const d = make("span", { className: i === 0 && x.n && list[1]?.n !== x.n ? "lead" : "" }, make("i"), x.name + " ", make("b", { textContent: x.n })); d.dataset.pen = x.pen; return d;
+});
+function renderScore() {
+  const { p, puz, solution } = game, sum = scores(p, puz, solution), ids = new Set([...Object.keys(p.players || {}), ...Object.keys(sum), p.me ?? ""]);
+  $("score").hidden = false;
+  $("score").replaceChildren(...scoreRow([...ids].map(u => ({ name: u === (p.me ?? "") ? "אני" : p.players?.[u]?.n || "חבר", pen: penOf(u || undefined), n: sum[u] || 0 }))));
 }
 function render() { game.board.letters(game.p.letters, penOf); renderChecks(); $("title").textContent = game.p.title; renderPeople(); renderStatus(); }
 
@@ -521,8 +552,7 @@ function select(sel, reveal = true) {
 
 const SMALL = 34, COMFY = 44;
 function tap(key) {
-  const g = game, back = g.sel?.key === key && document.activeElement !== pen; // המקלדת נסגרה: נגיעה באותה משבצת רק פותחת אותה
-  const sel = back ? g.sel : g.puz.tap(key, g.sel);
+  const g = game, sel = g.puz.tap(key, g.sel); // נגיעה שנייה באותה משבצת עוברת להגדרה שחוצה אותה
   if (!sel) return;
   openPen();
   if (g.board.mode && g.board.cw < SMALL) { // הלוח כולו על המסך: מתקרבים אל המילה
@@ -554,7 +584,7 @@ function type(l) {
     sel = { key: k, dir: sel.dir };
   }
   const before = Object.keys(p.letters).length;
-  put(sel.key, l);
+  if (p.letters[sel.key]?.l !== l) put(sel.key, l); // אותה אות שוב לא עוברת לזכות מי שהקליד אותה שנית
   const run = puz.run(sel.key, sel.dir), next = puz.step(sel.key, sel.dir, 1);
   select({ key: next || sel.key, dir: sel.dir });
   if (run && !next && run.cells.every(k => p.letters[k]) && check(run) !== false) game.board.flash();
@@ -604,6 +634,7 @@ function readPen() {
 pen.addEventListener("compositionstart", () => { composing = true; });
 pen.addEventListener("compositionend", () => { composing = false; readPen(); });
 pen.addEventListener("input", () => { if (!composing) readPen(); });
+for (const id of ["play-board", "strip"]) $(id).addEventListener("mousedown", e => e.preventDefault()); // נגיעה בלוח לא סוגרת את המקלדת
 pen.addEventListener("blur", () => { composing = false; });
 
 // כשהמקלדת פתוחה, המשחק מצטמצם לחלק שנשאר גלוי מעליה

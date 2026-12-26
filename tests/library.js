@@ -26,12 +26,17 @@ await p.evaluate(([r, k, R, C]) => { const h = document.querySelector('#play-boa
   const full = await at(); await p.keyboard.press('Backspace'); // מחיקה ואות אחרת על מילה נעולה
   for (let i = 0; i < 4; i++) await p.keyboard.press('Backspace');
   await p.keyboard.insertText('ט'); assert.equal(await at(), full); assert.equal(await p.locator('.check.good').count(), 1);
+  assert.equal((await p.textContent('#score')).trim(), 'אני 1'); assert.equal(await p.evaluate(() => document.activeElement.id), 'pen');
   // מילה מאונכת שעוברת במילה הנעולה: מקלידים את כולה, כולל האות הנעולה
   const v = [...z.runs.values()].find(r => r.dir === 'v' && r.cells.some(k => hs[0].cells.includes(k))); await type(v); assert.equal(await p.locator('.check.good').count(), 2);
   hs[1] = hs.slice(1).find(h => !h.cells.some(k => v.cells.includes(k)));
   await type(hs[1], true); await p.screenshot({ path: 'shots/lib-3.png' }); assert.equal(await p.locator('.check.bad').count(), 1); assert((await p.textContent('#about-dir')).includes('טעות')); await p.waitForTimeout(300); await p.screenshot({ path: 'shots/lib-3.png' });
   await type(hs[1]); assert.equal(await p.locator('.check.bad').count(), 0);
   await p.waitForTimeout(600); await p.reload(); await p.waitForSelector('.check.good'); assert.equal(await p.locator('.check.good').count() >= 3, true);
+  { // נגיעה שנייה באותה משבצת עוברת להגדרה שחוצה אותה
+    const both = [...z.runs.values()].filter(r => r.dir === 'h').flatMap(r => r.cells).find(k => z.run(k, 'v') && +k.split('_')[0] < 4), [r, k] = both.split('_').map(Number), y = await box(), dir = () => p.locator('#about-dir use').getAttribute('href'), hit = () => p.touchscreen.tap(y.x + (k + .5) * y.width / q.cols, y.y + (r + .5) * y.height / q.rows);
+    await p.evaluate(() => { document.querySelector('#play-board').scrollTo(0, 0); }); await p.waitForTimeout(200); Object.assign(y, await box()); await hit(); await p.waitForTimeout(500); Object.assign(y, await box()); const one = await dir(); await hit(); await p.waitForTimeout(200); assert.notEqual(await dir(), one);
+  }
   const first = await p.textContent('#title'); await p.goto('http://localhost:5055/'); await p.waitForSelector('#list li'); await p.tap('#start'); await p.waitForSelector('#play:not([hidden])'); assert.notEqual(await p.textContent('#title'), first); // תשחץ חדש, לא אותו אחד
   await p.goto('http://localhost:5055/'); await p.waitForSelector('#list li'); await p.waitForTimeout(300); await p.screenshot({ path: 'shots/home-new.png' }); await p.emulateMedia({ colorScheme: 'dark' }); await p.waitForTimeout(200); await p.screenshot({ path: 'shots/home-dark.png' });
   console.log('play ok, errors', errs); await b.close();

@@ -57,3 +57,15 @@ export function verdict(run, letters, solution, cols) {
   }
   return ok;
 }
+
+// כמה הגדרות נכונות פתר כל אחד: הגדרה שייכת למי שכתב בה הכי הרבה אותיות, ובשוויון היא נספרת לכל אחד מהם
+export function scores(p, puz, solution) {
+  const sum = {};
+  for (const run of puz.runs.values()) {
+    if (!verdict(run, p.letters, solution, p.cols)) continue;
+    const by = {}; for (const k of run.cells) { const u = p.letters[k].u ?? p.me ?? ""; by[u] = (by[u] || 0) + 1; }
+    const top = Math.max(...Object.values(by));
+    for (const u in by) if (by[u] === top) sum[u] = (sum[u] || 0) + 1;
+  }
+  return sum;
+}
